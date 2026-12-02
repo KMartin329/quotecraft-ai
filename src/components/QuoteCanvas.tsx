@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { QuoteData, TemplateId } from "@/types/quote";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { QuoteData, TemplateMode, formatMoney } from "@/types/quote";
+import { sanitizeQuoteCss, sanitizeQuoteHtml } from "@/lib/sanitize-html";
 import {
   MinimalTemplate,
   CorporateTemplate,
@@ -11,7 +12,7 @@ import {
 
 interface QuoteCanvasProps {
   data: QuoteData;
-  templateId: TemplateId;
+  templateMode: TemplateMode;
   accentColor: string;
   exportRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -20,7 +21,7 @@ const DOC_WIDTH = 794;
 
 export function QuoteCanvas({
   data,
-  templateId,
+  templateMode,
   accentColor,
   exportRef,
 }: QuoteCanvasProps) {
@@ -34,7 +35,7 @@ export function QuoteCanvas({
     if (!container) return;
 
     const updateScale = () => {
-      const availableWidth = container.clientWidth - 48; // 24px padding each side
+      const availableWidth = container.clientWidth - 48;
       if (availableWidth <= 0) return;
       const nextScale = Math.min(1, Math.max(0.35, availableWidth / DOC_WIDTH));
       setScale(nextScale);
@@ -58,19 +59,47 @@ export function QuoteCanvas({
     const ro = new ResizeObserver(updateHeight);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [data, templateId, accentColor]);
+  }, [data, templateMode, accentColor]);
 
-  const renderTemplate = () => {
+  const hydratedCustomDesign = useMemo(() => {
+    if (!data.customDesign) return null;
+    const subtotalStr = formatMoney(data.subtotal, data.currency, data.language);
+    const taxStr = formatMoney(data.taxAmount, data.currency, data.language);
+    const grandStr = formatMoney(data.grandTotal, data.currency, data.language);
+
+    const safeHtml = sanitizeQuoteHtml(data.customDesign.html)
+      .replace(/\{\{SUBTOTAL\}\}/g, subtotalStr)
+      .replace(/\{\{TAX_AMOUNT\}\}/g, taxStr)
+      .replace(/\{\{GRAND_TOTAL\}\}/g, grandStr);
+
+    const safeCss = sanitizeQuoteCss(data.customDesign.css);
+    return { html: safeHtml, css: safeCss };
+  }, [data]);
+
+  const renderDocument = () => {
+    if (templateMode === "ai" && hydratedCustomDesign) {
+      return (
+        <>
+          <style dangerouslySetInnerHTML={{ __html: hydratedCustomDesign.css }} />
+          <div
+            className="w-[794px] bg-white"
+            dangerouslySetInnerHTML={{ __html: hydratedCustomDesign.html }}
+          />
+        </>
+      );
+    }
+
     const props = { data, accentColor };
-    switch (templateId) {
+    switch (templateMode) {
       case "minimal":
         return <MinimalTemplate {...props} />;
       case "corporate":
         return <CorporateTemplate {...props} />;
-      case "modern":
-        return <ModernTemplate {...props} />;
       case "dark":
         return <DarkTemplate {...props} />;
+      case "modern":
+      default:
+        return <ModernTemplate {...props} />;
     }
   };
 
@@ -95,7 +124,7 @@ export function QuoteCanvas({
             transform: `scale(${scale})`,
           }}
         >
-          {renderTemplate()}
+          {renderDocument()}
         </div>
       </div>
 
@@ -105,7 +134,7 @@ export function QuoteCanvas({
         className="fixed -left-[9999px] top-0 pointer-events-none print-only-container"
       >
         <div ref={exportRef} className="w-[794px]">
-          {renderTemplate()}
+          {renderDocument()}
         </div>
       </div>
     </div>

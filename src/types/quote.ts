@@ -27,6 +27,14 @@ export const QuoteLabelsSchema = z.object({
   paymentTerms: z.string(),
 });
 
+export const CustomDesignSchema = z.object({
+  themeName: z.string(),
+  html: z.string(),
+  css: z.string(),
+});
+
+export type CustomDesign = z.infer<typeof CustomDesignSchema>;
+
 export const QuoteDataSchema = z.object({
   quoteNumber: z.string(),
   issueDate: z.string(),
@@ -61,6 +69,7 @@ export const QuoteDataSchema = z.object({
   paymentTerms: z.string(),
   notes: z.array(z.string()),
   labels: QuoteLabelsSchema,
+  customDesign: CustomDesignSchema.optional(),
 });
 
 export type QuoteItem = z.infer<typeof QuoteItemSchema>;
@@ -68,6 +77,7 @@ export type QuoteLabels = z.infer<typeof QuoteLabelsSchema>;
 export type QuoteData = z.infer<typeof QuoteDataSchema>;
 
 export type TemplateId = "minimal" | "corporate" | "modern" | "dark";
+export type TemplateMode = "ai" | TemplateId;
 
 export interface QuoteTemplateProps {
   data: QuoteData;

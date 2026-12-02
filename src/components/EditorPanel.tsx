@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { DEMO_PRESETS, DemoPreset } from "@/lib/presets";
 import { TEMPLATE_OPTIONS } from "./QuoteTemplates";
-import { TemplateId } from "@/types/quote";
+import { TemplateMode } from "@/types/quote";
 
 export interface EditorFormValues {
   prompt: string;
@@ -24,8 +24,9 @@ export interface EditorFormValues {
 interface EditorPanelProps {
   values: EditorFormValues;
   onChangeValues: (next: EditorFormValues) => void;
-  templateId: TemplateId;
-  onChangeTemplate: (id: TemplateId) => void;
+  templateMode: TemplateMode;
+  onChangeTemplateMode: (mode: TemplateMode) => void;
+  customThemeName?: string;
   accentColor: string;
   suggestedAccentHex: string;
   isAiPickActive: boolean;
@@ -47,8 +48,9 @@ const ACCENT_SWATCHES = [
 export function EditorPanel({
   values,
   onChangeValues,
-  templateId,
-  onChangeTemplate,
+  templateMode,
+  onChangeTemplateMode,
+  customThemeName,
   accentColor,
   suggestedAccentHex,
   isAiPickActive,
@@ -58,13 +60,14 @@ export function EditorPanel({
   error,
 }: EditorPanelProps) {
   const [showOptional, setShowOptional] = useState(false);
+  const [showPresets, setShowPresets] = useState(false);
 
   const handlePresetClick = (preset: DemoPreset) => {
     onChangeValues({
       ...values,
       prompt: preset.prompt,
     });
-    onChangeTemplate(preset.recommendedTemplate);
+    onChangeTemplateMode("ai");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -236,102 +239,142 @@ export function EditorPanel({
           )}
         </div>
 
-        {/* Visual Template Selector */}
-        <div>
-          <span className="block text-xs font-semibold text-slate-800 mb-2">
-            Visual Template
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            {TEMPLATE_OPTIONS.map((tpl) => {
-              const selected = templateId === tpl.id;
-              return (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => onChangeTemplate(tpl.id)}
-                  aria-pressed={selected}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
-                    selected
-                      ? "border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-600"
-                      : "border-slate-200 bg-white hover:border-slate-300"
-                  }`}
-                >
-                  <span
-                    className="h-7 w-5 rounded border border-slate-300/70 shrink-0 flex flex-col justify-between p-0.5"
-                    style={{ backgroundColor: tpl.previewBg }}
-                  >
-                    <span
-                      className="h-1 w-full rounded-xs"
-                      style={{ backgroundColor: accentColor }}
-                    />
-                    <span
-                      className="h-0.5 w-3/4 rounded-xs opacity-40"
-                      style={{ backgroundColor: tpl.previewText }}
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 truncate">
-                      {tpl.name}
-                    </div>
-                    <div className="text-[10.5px] text-slate-500 truncate">
-                      {tpl.tagline}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Accent Color Swatches + AI Pick */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
+        {/* Design Mode: Bespoke AI HTML/CSS/SVG + Optional Preset Layouts */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-800">
-              Accent Color
+              Visual Design
             </span>
-            <span className="font-mono text-[11px] text-slate-400">
-              {accentColor.toUpperCase()}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => onSelectAccentColor(suggestedAccentHex, true)}
-              aria-pressed={isAiPickActive}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-all ${
-                isAiPickActive
-                  ? "border-indigo-600 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-              }`}
+              onClick={() => setShowPresets((prev) => !prev)}
+              className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
             >
-              <span
-                className="h-3 w-3 rounded-full border border-black/10"
-                style={{ backgroundColor: suggestedAccentHex }}
-              />
-              AI Pick
+              {showPresets ? "Hide presets" : "Preset layouts"}
             </button>
-
-            {ACCENT_SWATCHES.map((swatch) => {
-              const active = !isAiPickActive && accentColor === swatch.hex;
-              return (
-                <button
-                  key={swatch.hex}
-                  type="button"
-                  title={swatch.name}
-                  aria-label={`${swatch.name} accent color`}
-                  aria-pressed={active}
-                  onClick={() => onSelectAccentColor(swatch.hex, false)}
-                  className={`h-7 w-7 rounded-full border transition-transform ${
-                    active
-                      ? "scale-110 ring-2 ring-offset-2 ring-slate-900 border-white"
-                      : "border-black/10 hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: swatch.hex }}
-                />
-              );
-            })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => onChangeTemplateMode("ai")}
+            aria-pressed={templateMode === "ai"}
+            className={`w-full flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-all ${
+              templateMode === "ai"
+                ? "border-indigo-600 bg-indigo-50/60 ring-1 ring-indigo-600"
+                : "border-slate-200 bg-white hover:border-slate-300"
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                <Sparkles className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                <span>AI Bespoke HTML, CSS &amp; SVGs</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                {customThemeName
+                  ? `Active theme: ${customThemeName}`
+                  : "Tailored layout & topic icons crafted per project"}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+              AUTO
+            </span>
+          </button>
+
+          {showPresets && (
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-2 gap-2">
+                {TEMPLATE_OPTIONS.map((tpl) => {
+                  const selected = templateMode === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => onChangeTemplateMode(tpl.id)}
+                      aria-pressed={selected}
+                      className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
+                        selected
+                          ? "border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-600"
+                          : "border-slate-200 bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <span
+                        className="h-7 w-5 rounded border border-slate-300/70 shrink-0 flex flex-col justify-between p-0.5"
+                        style={{ backgroundColor: tpl.previewBg }}
+                      >
+                        <span
+                          className="h-1 w-full rounded-xs"
+                          style={{ backgroundColor: accentColor }}
+                        />
+                        <span
+                          className="h-0.5 w-3/4 rounded-xs opacity-40"
+                          style={{ backgroundColor: tpl.previewText }}
+                        />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
+                          {tpl.name}
+                        </div>
+                        <div className="text-[10.5px] text-slate-500 truncate">
+                          {tpl.tagline}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Accent Color Swatches for Preset Templates */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-medium text-slate-600">
+                    Preset Accent Color
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {accentColor.toUpperCase()}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => onSelectAccentColor(suggestedAccentHex, true)}
+                    aria-pressed={isAiPickActive}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-all ${
+                      isAiPickActive
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                    }`}
+                  >
+                    <span
+                      className="h-3 w-3 rounded-full border border-black/10"
+                      style={{ backgroundColor: suggestedAccentHex }}
+                    />
+                    AI Pick
+                  </button>
+
+                  {ACCENT_SWATCHES.map((swatch) => {
+                    const active = !isAiPickActive && accentColor === swatch.hex;
+                    return (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        title={swatch.name}
+                        aria-label={`${swatch.name} accent color`}
+                        aria-pressed={active}
+                        onClick={() => onSelectAccentColor(swatch.hex, false)}
+                        className={`h-6 w-6 rounded-full border transition-transform ${
+                          active
+                            ? "scale-110 ring-2 ring-offset-2 ring-slate-900 border-white"
+                            : "border-black/10 hover:scale-105"
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Error Alert */}

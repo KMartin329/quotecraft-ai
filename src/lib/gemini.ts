@@ -5,6 +5,7 @@ import {
   recalculateQuoteMath,
   type GenerateRequest,
 } from "@/types/quote";
+import { sanitizeQuoteCss, sanitizeQuoteHtml } from "@/lib/sanitize-html";
 
 const QUOTE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -99,6 +100,15 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
         "paymentTerms",
       ],
     },
+    customDesign: {
+      type: Type.OBJECT,
+      properties: {
+        themeName: { type: Type.STRING },
+        html: { type: Type.STRING },
+        css: { type: Type.STRING },
+      },
+      required: ["themeName", "html", "css"],
+    },
   },
   required: [
     "quoteNumber",
@@ -120,6 +130,7 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
     "paymentTerms",
     "notes",
     "labels",
+    "customDesign",
   ],
 };
 
@@ -167,7 +178,18 @@ Rules:
    - \`executiveSummary\`: 2-3 crisp, persuasive, client-focused sentences.
    - \`items[].description\`: 1 clear, professional sentence detailing the deliverable.
    - \`notes\`: 2-4 concise bullet points covering assumptions, revisions, validity, and next steps.
-   - If sender or client details are missing, infer sensible placeholders like "Your Studio" or "Valued Client" (never leave required strings empty).`;
+   - If sender or client details are missing, infer sensible placeholders like "Your Studio" or "Valued Client" (never leave required strings empty).
+6. Bespoke Project-Specific HTML, CSS & Topic SVGs (\`customDesign\`):
+   - Do NOT use a generic boilerplate layout. Craft a unique, designer-grade HTML + CSS quote tailored to the exact industry, mood, and project type:
+     * \`themeName\`: Short evocative name (e.g. "Architectural Blueprint", "Cinema Slate", "Editorial Studio", "Botanical Craft").
+     * \`html\`: Complete inner markup wrapped in a single \`<div class="qc-doc">...</div>\`. Include all quote details (heading, quoteNumber, dates, sender, client, projectTitle, executiveSummary, line items table/cards, totals, timeline, paymentTerms, notes) in the detected language.
+     * Topic-Matching Inline SVGs: You MUST include 2 to 4 crisp, hand-crafted inline \`<svg>\` elements (with explicit \`width\`, \`height\`, \`viewBox\`, clean paths/strokes) that visually match the project topic! Examples:
+       - Construction / Renovation: hammer, wrench, trowel, or subtle architectural blueprint corner/grid SVG.
+       - Video / Film Production: cinema camera, clapperboard, or aperture/filmstrip SVG.
+       - Web Design / Branding: vector pen nib, bezier curve, or browser/grid SVG.
+       - Consulting / Legal / Finance: balance scale, shield, or seal SVG.
+     * Deterministic Total Tokens: In the totals summary inside \`html\`, use the exact literal tokens \`{{SUBTOTAL}}\`, \`{{TAX_AMOUNT}}\` (only if \`taxRatePercent > 0\`), and \`{{GRAND_TOTAL}}\` so our server injects exact formatted numbers.
+     * \`css\`: Clean, self-contained CSS where EVERY rule is scoped under \`.qc-doc\` (never style \`body\`, \`html\`, or \`*\` globally). Set \`.qc-doc { width: 794px; min-height: 1123px; box-sizing: border-box; font-family: var(--font-inter), system-ui, sans-serif; }\`. You may also use \`var(--font-serif-accent), Georgia, serif\` for editorial headings and \`var(--font-jetbrains-mono), monospace\` for numbers/codes. Ensure high contrast and print-friendly colors (no external URLs, no \`@import\`, no \`<script>\`).`;
 
   const userContent = [
     "Unstructured project notes:",
@@ -211,5 +233,13 @@ Rules:
   }
 
   // Deterministically recalculate all totals on the server
-  return recalculateQuoteMath(validated);
+  const recalculated = recalculateQuoteMath(validated);
+  if (recalculated.customDesign) {
+    recalculated.customDesign = {
+      themeName: recalculated.customDesign.themeName,
+      html: sanitizeQuoteHtml(recalculated.customDesign.html),
+      css: sanitizeQuoteCss(recalculated.customDesign.css),
+    };
+  }
+  return recalculated;
 }

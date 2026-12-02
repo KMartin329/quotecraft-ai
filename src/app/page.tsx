@@ -11,7 +11,7 @@ import {
   Loader2,
   Check,
 } from "lucide-react";
-import { QuoteData, TemplateId } from "@/types/quote";
+import { QuoteData, TemplateMode } from "@/types/quote";
 import { INITIAL_SAMPLE_QUOTE } from "@/lib/presets";
 import { EditorPanel, EditorFormValues } from "@/components/EditorPanel";
 import { QuoteCanvas } from "@/components/QuoteCanvas";
@@ -44,7 +44,7 @@ function getApiKeyServerSnapshot(): string {
 
 export default function HomePage() {
   const [quote, setQuote] = useState<QuoteData>(INITIAL_SAMPLE_QUOTE);
-  const [templateId, setTemplateId] = useState<TemplateId>("modern");
+  const [templateMode, setTemplateMode] = useState<TemplateMode>("ai");
   const [accentColor, setAccentColor] = useState<string>(
     INITIAL_SAMPLE_QUOTE.suggestedAccentHex
   );
@@ -138,6 +138,7 @@ export default function HomePage() {
 
       const generatedQuote: QuoteData = data.quote;
       setQuote(generatedQuote);
+      setTemplateMode("ai");
       if (isAiPickActive && generatedQuote.suggestedAccentHex) {
         setAccentColor(generatedQuote.suggestedAccentHex);
       }
@@ -159,7 +160,7 @@ export default function HomePage() {
       const dataUrl = await toPng(node, {
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: templateId === "dark" ? "#0F172A" : "#FFFFFF",
+        backgroundColor: templateMode === "dark" ? "#0F172A" : "#FFFFFF",
       });
       const link = document.createElement("a");
       const slug = quote.quoteNumber
@@ -263,8 +264,9 @@ export default function HomePage() {
         <EditorPanel
           values={formValues}
           onChangeValues={setFormValues}
-          templateId={templateId}
-          onChangeTemplate={setTemplateId}
+          templateMode={templateMode}
+          onChangeTemplateMode={setTemplateMode}
+          customThemeName={quote.customDesign?.themeName}
           accentColor={accentColor}
           suggestedAccentHex={quote.suggestedAccentHex}
           isAiPickActive={isAiPickActive}
@@ -283,7 +285,7 @@ export default function HomePage() {
         >
           <QuoteCanvas
             data={quote}
-            templateId={templateId}
+            templateMode={templateMode}
             accentColor={accentColor}
             exportRef={exportRef}
           />
