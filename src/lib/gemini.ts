@@ -132,7 +132,7 @@ export async function generateQuoteWithGemini(
   apiKey: string
 ): Promise<QuoteData> {
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   const today = new Date();
   const validUntilDate = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
