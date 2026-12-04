@@ -139,10 +139,10 @@ function formatIsoDate(date: Date): string {
 }
 
 const DEFAULT_MODEL_CHAIN = [
+  "gemini-4-hydrogen",
   "gemini-3.5-flash-lite",
   "gemini-3.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
+  "gemini-3.5-pro",
 ];
 
 function getModelFallbackChain(): string[] {
