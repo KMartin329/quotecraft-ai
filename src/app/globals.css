@@ -56,4 +56,12 @@ dialog::backdrop {
     transform: none !important;
     box-shadow: none !important;
   }
+
+  .print-only-container tr,
+  .print-only-container footer,
+  .print-only-container .qc-totals,
+  .print-only-container .qc-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

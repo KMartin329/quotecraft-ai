@@ -94,6 +94,8 @@ export const GenerateRequestSchema = z.object({
   clientName: z.string().trim().max(120).optional(),
   currency: z.string().trim().max(12).optional(),
   taxRatePercent: z.number().min(0).max(100).optional(),
+  refinementInstruction: z.string().trim().max(600).optional(),
+  existingQuote: QuoteDataSchema.optional(),
 });
 
 export type GenerateRequest = z.infer<typeof GenerateRequestSchema>;

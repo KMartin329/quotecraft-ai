@@ -8,6 +8,7 @@ import {
   Wand2,
   AlertCircle,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { DEMO_PRESETS, DemoPreset } from "@/lib/presets";
 import { TEMPLATE_OPTIONS } from "./QuoteTemplates";
@@ -24,6 +25,8 @@ export interface EditorFormValues {
 interface EditorPanelProps {
   values: EditorFormValues;
   onChangeValues: (next: EditorFormValues) => void;
+  rememberDetails: boolean;
+  onToggleRememberDetails: (remember: boolean) => void;
   templateMode: TemplateMode;
   onChangeTemplateMode: (mode: TemplateMode) => void;
   customThemeName?: string;
@@ -32,6 +35,8 @@ interface EditorPanelProps {
   isAiPickActive: boolean;
   onSelectAccentColor: (hex: string, isAiPick: boolean) => void;
   onGenerate: () => void;
+  onRefine: (instruction: string) => void;
+  hasGenerated: boolean;
   isGenerating: boolean;
   error: string | null;
 }
@@ -48,6 +53,8 @@ const ACCENT_SWATCHES = [
 export function EditorPanel({
   values,
   onChangeValues,
+  rememberDetails,
+  onToggleRememberDetails,
   templateMode,
   onChangeTemplateMode,
   customThemeName,
@@ -56,11 +63,14 @@ export function EditorPanel({
   isAiPickActive,
   onSelectAccentColor,
   onGenerate,
+  onRefine,
+  hasGenerated,
   isGenerating,
   error,
 }: EditorPanelProps) {
   const [showOptional, setShowOptional] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
+  const [refineText, setRefineText] = useState("");
 
   const handlePresetClick = (preset: DemoPreset) => {
     onChangeValues({
@@ -124,9 +134,23 @@ export function EditorPanel({
             onChange={(e) =>
               onChangeValues({ ...values, prompt: e.target.value })
             }
+            onKeyDown={(e) => {
+              if (
+                (e.metaKey || e.ctrlKey) &&
+                e.key === "Enter" &&
+                !e.nativeEvent.isComposing &&
+                !isGenerating
+              ) {
+                e.preventDefault();
+                onGenerate();
+              }
+            }}
             placeholder="Paste messy notes, bullet points, hourly rates, deliverables, client name, currency, or tax rate in any language..."
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 leading-relaxed focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-y"
           />
+          <p className="mt-1 text-[11px] text-slate-400">
+            Tip: Press <kbd className="font-mono px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">⌘↵</kbd> / <kbd className="font-mono px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">Ctrl+Enter</kbd> to generate
+          </p>
         </div>
 
         {/* Collapsible Optional Details */}
@@ -234,6 +258,22 @@ export function EditorPanel({
                   placeholder="Auto"
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono focus:border-indigo-500 focus:outline-none"
                 />
+              </div>
+
+              <div className="col-span-2 pt-1 border-t border-slate-100 flex items-center gap-2">
+                <input
+                  id="remember-business-details"
+                  type="checkbox"
+                  checked={rememberDetails}
+                  onChange={(e) => onToggleRememberDetails(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
+                />
+                <label
+                  htmlFor="remember-business-details"
+                  className="text-[11px] text-slate-600 select-none cursor-pointer"
+                >
+                  Remember my sender name, currency &amp; tax rate in this browser
+                </label>
               </div>
             </div>
           )}
@@ -376,6 +416,61 @@ export function EditorPanel({
             </div>
           )}
         </div>
+
+        {/* Quick Refine Bar (after generation) */}
+        {hasGenerated && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+              <RefreshCw className="h-3 w-3 text-indigo-600" />
+              <span>Quick Refine with AI</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: "Restyle Design", prompt: "Keep all numbers and copy identical, but craft a fresh, completely different visual layout and SVG style." },
+                { label: "More Formal", prompt: "Make the tone more formal and executive while keeping all pricing intact." },
+                { label: "Dark Studio Vibe", prompt: "Redesign the quote in a sleek dark obsidian studio theme with high-contrast typography and crisp accent SVGs." },
+              ].map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() => onRefine(chip.prompt)}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50 transition-colors"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={refineText}
+                onChange={(e) => setRefineText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && refineText.trim()) {
+                    e.preventDefault();
+                    onRefine(refineText.trim());
+                    setRefineText("");
+                  }
+                }}
+                placeholder="e.g. Add a 10% early-bird discount..."
+                className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={isGenerating || !refineText.trim()}
+                onClick={() => {
+                  if (!refineText.trim()) return;
+                  onRefine(refineText.trim());
+                  setRefineText("");
+                }}
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Error Alert */}
         {error && (

@@ -188,13 +188,31 @@ Rules:
        - Video / Film Production: cinema camera, clapperboard, or aperture/filmstrip SVG.
        - Web Design / Branding: vector pen nib, bezier curve, or browser/grid SVG.
        - Consulting / Legal / Finance: balance scale, shield, or seal SVG.
-     * Deterministic Total Tokens: In the totals summary inside \`html\`, use the exact literal tokens \`{{SUBTOTAL}}\`, \`{{TAX_AMOUNT}}\` (only if \`taxRatePercent > 0\`), and \`{{GRAND_TOTAL}}\` so our server injects exact formatted numbers.
-     * \`css\`: Clean, self-contained CSS where EVERY rule is scoped under \`.qc-doc\` (never style \`body\`, \`html\`, or \`*\` globally). Set \`.qc-doc { width: 794px; min-height: 1123px; box-sizing: border-box; font-family: var(--font-inter), system-ui, sans-serif; }\`. You may also use \`var(--font-serif-accent), Georgia, serif\` for editorial headings and \`var(--font-jetbrains-mono), monospace\` for numbers/codes. Ensure high contrast and print-friendly colors (no external URLs, no \`@import\`, no \`<script>\`).`;
+     * Live-Hydrated Semantic Tokens (CRITICAL): Inside \`html\`, you MUST use these exact placeholder tokens so inline edits update the document live without desync:
+       - \`{{QUOTE_HEADING}}\`, \`{{QUOTE_NUMBER}}\`, \`{{ISSUE_DATE}}\`, \`{{VALID_UNTIL}}\`
+       - \`{{PROJECT_TITLE}}\`, \`{{EXECUTIVE_SUMMARY}}\`
+       - \`{{SENDER_NAME}}\`, \`{{SENDER_TAGLINE}}\`, \`{{SENDER_CONTACT}}\`
+       - \`{{CLIENT_NAME}}\`, \`{{CLIENT_COMPANY}}\`, \`{{CLIENT_EMAIL}}\`
+       - \`{{ITEMS_TABLE}}\` (this injects \`<table class="qc-items-table">\` with \`.qc-th-desc\`, \`.qc-th-num\`, \`.qc-item-row\`, \`.qc-item-name\`, \`.qc-item-desc\`, \`.qc-item-cell-num\`, \`.qc-item-total\`)
+       - \`{{SUBTOTAL}}\`, \`{{TAX_LABEL}}\`, \`{{TAX_AMOUNT}}\` (only if \`taxRatePercent > 0\`), \`{{GRAND_TOTAL}}\`
+       - \`{{TIMELINE}}\`, \`{{PAYMENT_TERMS}}\`, \`{{NOTES_LIST}}\` (injects \`<ul class="qc-notes-list">\`)
+     * \`css\`: Clean, self-contained CSS where EVERY rule is scoped under \`.qc-doc\` (never style \`body\`, \`html\`, or \`*\` globally). Style \`.qc-doc .qc-items-table\`, \`.qc-doc .qc-items-table th\`, \`.qc-doc .qc-items-table td\`, \`.qc-doc .qc-item-name\`, \`.qc-doc .qc-item-desc\`, and \`.qc-doc .qc-notes-list\` to match your bespoke theme! Set \`.qc-doc { width: 794px; min-height: 1123px; box-sizing: border-box; font-family: var(--font-inter), system-ui, sans-serif; }\`. You may also use \`var(--font-serif-accent), Georgia, serif\` for editorial headings and \`var(--font-jetbrains-mono), monospace\` for numbers/codes. Ensure high contrast and print-friendly colors (no external URLs, no \`@import\`, no \`<script>\`).`;
+
+  const refinementBlock = input.refinementInstruction
+    ? `\nRefinement Request from User:\n${input.refinementInstruction}\n${
+        input.existingQuote
+          ? `\nCurrent Quote JSON to refine (preserve existing details unless the refinement asks to change them):\n${JSON.stringify(
+              { ...input.existingQuote, customDesign: undefined }
+            )}`
+          : ""
+      }`
+    : "";
 
   const userContent = [
     "Unstructured project notes:",
     input.prompt,
     overrides.length > 0 ? `\nExplicit user overrides:\n${overrides.join("\n")}` : "",
+    refinementBlock,
   ]
     .filter(Boolean)
     .join("\n");

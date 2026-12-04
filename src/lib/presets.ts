@@ -343,7 +343,7 @@ export const INITIAL_SAMPLE_QUOTE: QuoteData = recalculateQuoteMath({
         color: #0f172a;
         margin-top: 2px;
       }
-      .qc-doc ul.qc-notes {
+      .qc-doc ul.qc-notes-list {
         margin: 0;
         padding-left: 16px;
         color: #475569;
@@ -356,15 +356,15 @@ export const INITIAL_SAMPLE_QUOTE: QuoteData = recalculateQuoteMath({
           <div class="qc-badge-row">
             <span class="qc-badge">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
-              QUOTE · Q-2026-0412
+              {{QUOTE_HEADING}} · {{QUOTE_NUMBER}}
             </span>
             <div class="qc-dates">
-              <span>Issued: 2026-12-02</span>
-              <span>Valid: 2027-01-01</span>
+              <span>Issued: {{ISSUE_DATE}}</span>
+              <span>Valid: {{VALID_UNTIL}}</span>
             </div>
           </div>
-          <h1 class="qc-title">Brand Refresh &amp; Marketing Website</h1>
-          <p class="qc-summary">A cohesive brand refresh and high-converting 5-page marketing website crafted to elevate Lumina Botanics' digital presence. Every deliverable is structured for visual clarity, fast performance, and effortless content management.</p>
+          <h1 class="qc-title">{{PROJECT_TITLE}}</h1>
+          <p class="qc-summary">{{EXECUTIVE_SUMMARY}}</p>
         </header>
 
         <section class="qc-parties">
@@ -373,69 +373,22 @@ export const INITIAL_SAMPLE_QUOTE: QuoteData = recalculateQuoteMath({
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
               Prepared By
             </p>
-            <p class="qc-name">Studio Nord</p>
-            <p class="qc-meta">Brand &amp; Digital Product Studio</p>
-            <p class="qc-meta">hello@studionord.design · San Francisco, CA</p>
+            <p class="qc-name">{{SENDER_NAME}}</p>
+            <p class="qc-meta">{{SENDER_TAGLINE}}</p>
+            <p class="qc-meta">{{SENDER_CONTACT}}</p>
           </div>
           <div class="qc-card">
             <p class="qc-label">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               Prepared For
             </p>
-            <p class="qc-name">Clara Vance</p>
-            <p class="qc-meta">Lumina Botanics</p>
-            <p class="qc-meta">clara@luminabotanics.co</p>
+            <p class="qc-name">{{CLIENT_NAME}}</p>
+            <p class="qc-meta">{{CLIENT_COMPANY}}</p>
+            <p class="qc-meta">{{CLIENT_EMAIL}}</p>
           </div>
         </section>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Deliverable</th>
-              <th class="num" style="width:90px;">Qty</th>
-              <th class="num" style="width:110px;">Unit Price</th>
-              <th class="num" style="width:120px;">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>
-                <div class="qc-item-name">Brand Identity &amp; Visual System</div>
-                <div class="qc-item-desc">Logo refinements, curated typography pairing, color palette, and comprehensive brand guidelines PDF.</div>
-              </td>
-              <td class="num qc-mono">1 project</td>
-              <td class="num qc-mono">$2,400.00</td>
-              <td class="num qc-mono" style="font-weight:600;">$2,400.00</td>
-            </tr>
-            <tr>
-              <td>
-                <div class="qc-item-name">UX Wireframes &amp; High-Fidelity UI</div>
-                <div class="qc-item-desc">Interactive Figma prototypes for 5 core pages with responsive desktop and mobile layouts.</div>
-              </td>
-              <td class="num qc-mono">1 project</td>
-              <td class="num qc-mono">$3,200.00</td>
-              <td class="num qc-mono" style="font-weight:600;">$3,200.00</td>
-            </tr>
-            <tr>
-              <td>
-                <div class="qc-item-name">Frontend Development &amp; CMS</div>
-                <div class="qc-item-desc">Production Next.js build, headless CMS integration, animations, and technical SEO setup.</div>
-              </td>
-              <td class="num qc-mono">40 hrs</td>
-              <td class="num qc-mono">$110.00</td>
-              <td class="num qc-mono" style="font-weight:600;">$4,400.00</td>
-            </tr>
-            <tr>
-              <td>
-                <div class="qc-item-name">Copywriting Polish &amp; Launch QA</div>
-                <div class="qc-item-desc">Conversion-focused copy refinement, cross-browser QA, accessibility audit, and launch support.</div>
-              </td>
-              <td class="num qc-mono">1 project</td>
-              <td class="num qc-mono">$650.00</td>
-              <td class="num qc-mono" style="font-weight:600;">$650.00</td>
-            </tr>
-          </tbody>
-        </table>
+        {{ITEMS_TABLE}}
 
         <div class="qc-totals-wrap">
           <div class="qc-totals">
@@ -444,7 +397,7 @@ export const INITIAL_SAMPLE_QUOTE: QuoteData = recalculateQuoteMath({
               <span class="qc-mono">{{SUBTOTAL}}</span>
             </div>
             <div class="qc-total-row">
-              <span>Sales Tax (8.5%)</span>
+              <span>{{TAX_LABEL}}</span>
               <span class="qc-mono">{{TAX_AMOUNT}}</span>
             </div>
             <div class="qc-grand-row">
@@ -459,20 +412,16 @@ export const INITIAL_SAMPLE_QUOTE: QuoteData = recalculateQuoteMath({
         <div>
           <div class="qc-term-box">
             <p class="qc-label">Timeline</p>
-            <div class="qc-term-val">4–5 weeks from deposit</div>
+            <div class="qc-term-val">{{TIMELINE}}</div>
           </div>
           <div class="qc-term-box">
             <p class="qc-label">Payment Terms</p>
-            <div class="qc-term-val">50% upfront deposit, 50% upon launch</div>
+            <div class="qc-term-val">{{PAYMENT_TERMS}}</div>
           </div>
         </div>
         <div>
           <p class="qc-label">Terms &amp; Notes</p>
-          <ul class="qc-notes">
-            <li>Quote is valid for 30 days from the issue date.</li>
-            <li>Includes two rounds of consolidated design revisions per phase.</li>
-            <li>Third-party hosting, domain, or font licenses are billed separately if required.</li>
-          </ul>
+          {{NOTES_LIST}}
         </div>
       </footer>
     </div>`,
