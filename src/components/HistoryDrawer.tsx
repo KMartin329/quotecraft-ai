@@ -32,17 +32,17 @@ export function HistoryDrawer({
       aria-labelledby="history-drawer-title"
     >
       <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-[#E2DFD7] flex items-center justify-between bg-[#F9F8F5]">
           <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-indigo-600" />
+            <Clock className="h-4 w-4 text-[#141413]" />
             <div>
               <h2
                 id="history-drawer-title"
-                className="text-sm font-semibold text-slate-900"
+                className="text-sm font-semibold text-[#141413]"
               >
                 Recent Quotes
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#6B6860]">
                 Saved locally in your browser (last 15)
               </p>
             </div>
@@ -98,7 +98,7 @@ export function HistoryDrawer({
                           : ""}
                       </p>
                     </div>
-                    <span className="font-mono text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md shrink-0">
+                    <span className="font-mono text-xs font-semibold text-[#141413] bg-[#F1EFEA] px-2 py-0.5 rounded shrink-0">
                       {total}
                     </span>
                   </div>

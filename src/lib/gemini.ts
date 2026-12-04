@@ -138,12 +138,40 @@ function formatIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+const DEFAULT_MODEL_CHAIN = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+];
+
+function getModelFallbackChain(): string[] {
+  const envModel = process.env.GEMINI_MODEL?.trim();
+  const list = envModel ? [envModel, ...DEFAULT_MODEL_CHAIN] : DEFAULT_MODEL_CHAIN;
+  return Array.from(new Set(list));
+}
+
+function isRetryableModelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    msg.includes("503") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("overloaded") ||
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("404") ||
+    msg.includes("not_found") ||
+    msg.includes("no longer available")
+  );
+}
+
 export async function generateQuoteWithGemini(
   input: GenerateRequest,
   apiKey: string
 ): Promise<QuoteData> {
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const models = getModelFallbackChain();
 
   const today = new Date();
   const validUntilDate = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -217,20 +245,38 @@ Rules:
     .filter(Boolean)
     .join("\n");
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: userContent,
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json",
-      responseSchema: QUOTE_RESPONSE_SCHEMA,
-      temperature: 0.35,
-    },
-  });
+  let rawText: string | undefined;
+  let lastError: unknown;
 
-  const rawText = response.text;
+  for (const model of models) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: userContent,
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: QUOTE_RESPONSE_SCHEMA,
+          temperature: 0.35,
+        },
+      });
+      if (response.text) {
+        rawText = response.text;
+        break;
+      }
+    } catch (err) {
+      lastError = err;
+      if (isRetryableModelError(err)) {
+        console.warn(`[QuoteCraft] Model ${model} unavailable, trying next fallback...`);
+        continue;
+      }
+      throw err;
+    }
+  }
+
   if (!rawText) {
-    throw new Error("Gemini returned an empty response.");
+    if (lastError) throw lastError;
+    throw new Error("All Gemini models returned an empty response.");
   }
 
   let parsedJson: unknown;

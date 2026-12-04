@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { QuoteData, TemplateMode } from "@/types/quote";
 import { hydrateCustomDesign } from "@/lib/hydrate-design";
 import {
@@ -116,27 +116,22 @@ export function QuoteCanvas({
       ref={containerRef}
       className="relative w-full h-full overflow-y-auto overflow-x-hidden px-6 py-8 flex flex-col items-center canvas-grid-bg"
     >
-      {/* Staged AI Generation Overlay */}
+      {/* Staged Loading Overlay */}
       {isGenerating && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed lg:absolute inset-0 z-20 bg-slate-900/20 backdrop-blur-[3px] flex items-center justify-center p-6 no-print"
+          className="fixed lg:absolute inset-0 z-20 bg-[#EAE7DF]/70 backdrop-blur-[2px] flex items-center justify-center p-6 no-print"
         >
-          <div className="bg-white/95 backdrop-blur-md border border-slate-200 shadow-2xl rounded-2xl px-6 py-5 max-w-sm w-full text-center space-y-3">
-            <div className="h-10 w-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mx-auto">
-              <Sparkles className="h-5 w-5 text-indigo-600 animate-pulse" />
-            </div>
+          <div className="bg-white border border-[#E2DFD7] shadow-xl rounded-lg px-6 py-5 max-w-xs w-full text-center space-y-3">
+            <Loader2 className="h-5 w-5 text-[#141413] animate-spin mx-auto" />
             <div>
-              <p className="text-sm font-semibold text-slate-900">
-                Crafting Your Quote
+              <p className="text-sm font-semibold text-[#141413]">
+                Preparing document
               </p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-[#6B6860] mt-1">
                 {LOADING_STAGES[stageIndex]}
               </p>
-            </div>
-            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-indigo-600 rounded-full w-2/3 animate-pulse" />
             </div>
           </div>
         </div>

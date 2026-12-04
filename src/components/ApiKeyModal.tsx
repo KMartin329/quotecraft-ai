@@ -71,12 +71,12 @@ export function ApiKeyModal({
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby="api-key-dialog-title"
       onClose={onClose}
-      className="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl text-slate-900"
+      className="m-auto w-full max-w-md rounded-xl border border-[#E2DFD7] bg-white p-0 shadow-2xl text-[#141413]"
     >
       <div className="p-6">
         <div className="flex items-start justify-between gap-4 mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+            <div className="h-9 w-9 rounded-lg bg-[#F6F5F1] border border-[#E2DFD7] flex items-center justify-center text-[#141413]">
               <KeyRound className="h-4 w-4" />
             </div>
             <div>

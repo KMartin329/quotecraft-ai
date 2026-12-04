@@ -238,7 +238,7 @@ export function InlineEditDrawer({
               <button
                 type="button"
                 onClick={addItem}
-                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 transition-colors"
+                className="inline-flex items-center gap-1 rounded-md bg-[#F1EFEA] px-2.5 py-1 text-xs font-medium text-[#141413] hover:bg-[#E2DFD7] transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Item

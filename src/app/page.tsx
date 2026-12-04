@@ -421,37 +421,34 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col bg-slate-50">
-      {/* Top Bar */}
-      <header className="h-14 shrink-0 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 no-print">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-slate-900 flex items-center justify-center text-white shadow-xs shrink-0">
-            <FileSpreadsheet className="h-4 w-4 text-indigo-300" />
+    <div className="min-h-screen lg:h-screen flex flex-col bg-[#F6F5F1] text-[#141413]">
+      {/* Top Studio Toolbar */}
+      <header className="h-[52px] shrink-0 bg-white border-b border-[#E2DFD7] px-4 sm:px-5 flex items-center justify-between gap-2 no-print">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-7 w-7 rounded-md bg-[#141413] flex items-center justify-center text-[#F6F5F1] shrink-0">
+            <FileSpreadsheet className="h-3.5 w-3.5" />
           </div>
-          <div className="truncate">
-            <span className="font-semibold text-sm tracking-tight text-slate-900">
-              QuoteCraft{" "}
-              <span className="font-serif italic text-indigo-600 font-normal text-base">
-                AI
-              </span>
+          <div className="flex items-baseline gap-2.5 truncate">
+            <span className="font-serif text-[22px] leading-none tracking-tight text-[#141413]">
+              QuoteCraft
             </span>
-            <span className="hidden md:inline-block ml-2.5 text-[11px] font-mono text-slate-400 border-l border-slate-200 pl-2.5">
-              Proposal &amp; Quote Studio
+            <span className="hidden md:inline-block text-[10px] font-mono uppercase tracking-[0.16em] text-[#8A857C]">
+              Quote Studio
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setIsHistoryOpen(true)}
             title="Recent quotes"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
           >
-            <Clock className="h-3.5 w-3.5 text-slate-500" />
+            <Clock className="h-3.5 w-3.5 text-[#78746B]" />
             <span className="hidden md:inline">History</span>
             {historyEntries.length > 0 && (
-              <span className="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full">
+              <span className="font-mono text-[10px] bg-[#F1EFEA] text-[#57544D] px-1.5 rounded">
                 {historyEntries.length}
               </span>
             )}
@@ -460,41 +457,43 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setIsKeyModalOpen(true)}
-            title="Custom Gemini API Key"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            title="API Key"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
           >
-            <KeyRound className="h-3.5 w-3.5 text-slate-500" />
-            <span className="hidden xl:inline">API Key</span>
+            <KeyRound className="h-3.5 w-3.5 text-[#78746B]" />
+            <span className="hidden xl:inline">Key</span>
             {customApiKey && (
               <span
-                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                className="h-1.5 w-1.5 rounded-full bg-emerald-600"
                 title="Custom API key active"
               />
             )}
           </button>
 
+          <div className="hidden sm:block h-4 w-px bg-[#E2DFD7] mx-0.5" />
+
           <button
             type="button"
             onClick={() => setIsEditOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
           >
-            <Pencil className="h-3.5 w-3.5 text-slate-500" />
+            <Pencil className="h-3.5 w-3.5 text-[#78746B]" />
             <span className="hidden sm:inline">Edit</span>
           </button>
 
           <button
             type="button"
             onClick={handleCopyTextSummary}
-            title="Copy plain-text email summary"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            title="Copy plain-text summary"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
           >
             {exportFeedback === "text-copied" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <Check className="h-3.5 w-3.5 text-emerald-700" />
             ) : (
-              <FileText className="h-3.5 w-3.5 text-slate-500" />
+              <FileText className="h-3.5 w-3.5 text-[#78746B]" />
             )}
             <span className="hidden xl:inline">
-              {exportFeedback === "text-copied" ? "Copied Text" : "Copy Text"}
+              {exportFeedback === "text-copied" ? "Copied" : "Copy Text"}
             </span>
           </button>
 
@@ -502,16 +501,16 @@ export default function HomePage() {
             type="button"
             onClick={handleCopyImage}
             disabled={isExporting}
-            title="Copy quote image to clipboard"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+            title="Copy image to clipboard"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] disabled:opacity-50 transition-colors"
           >
             {exportFeedback === "image-copied" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <Check className="h-3.5 w-3.5 text-emerald-700" />
             ) : (
-              <Copy className="h-3.5 w-3.5 text-slate-500" />
+              <Copy className="h-3.5 w-3.5 text-[#78746B]" />
             )}
             <span className="hidden xl:inline">
-              {exportFeedback === "image-copied" ? "Copied Image" : "Copy PNG"}
+              {exportFeedback === "image-copied" ? "Copied" : "Copy PNG"}
             </span>
           </button>
 
@@ -519,14 +518,14 @@ export default function HomePage() {
             type="button"
             onClick={handleExportPng}
             disabled={isExporting}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] disabled:opacity-50 transition-colors"
           >
             {isExporting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : exportFeedback === "png" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <Check className="h-3.5 w-3.5 text-emerald-700" />
             ) : (
-              <Download className="h-3.5 w-3.5 text-slate-500" />
+              <Download className="h-3.5 w-3.5 text-[#78746B]" />
             )}
             <span className="hidden sm:inline">
               {exportFeedback === "png" ? "Saved" : "PNG"}
@@ -536,39 +535,39 @@ export default function HomePage() {
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#141413] px-3 py-1.5 text-xs font-medium text-[#F6F5F1] hover:bg-[#2A2926] transition-colors"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>PDF</span>
+            <span>Print / PDF</span>
           </button>
         </div>
       </header>
 
       {/* Mobile / Tablet Tab Switcher */}
-      <div className="lg:hidden sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-2 flex gap-2 no-print">
+      <div className="lg:hidden sticky top-0 z-10 bg-white border-b border-[#E2DFD7] px-4 py-2 flex gap-2 no-print">
         <button
           type="button"
           onClick={() => setMobileTab("editor")}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-colors ${
+          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
             mobileTab === "editor"
-              ? "bg-slate-900 text-white"
-              : "bg-slate-100 text-slate-600"
+              ? "bg-[#141413] text-[#F6F5F1]"
+              : "bg-[#F6F5F1] text-[#57544D]"
           }`}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          Editor
+          Brief
         </button>
         <button
           type="button"
           onClick={() => setMobileTab("preview")}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-colors ${
+          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
             mobileTab === "preview"
-              ? "bg-slate-900 text-white"
-              : "bg-slate-100 text-slate-600"
+              ? "bg-[#141413] text-[#F6F5F1]"
+              : "bg-[#F6F5F1] text-[#57544D]"
           }`}
         >
           <Eye className="h-3.5 w-3.5" />
-          Preview
+          Document
         </button>
       </div>
 

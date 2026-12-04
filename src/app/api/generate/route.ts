@@ -85,10 +85,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Gemini free-tier quota reached. Try again shortly or add your own API key in the header.",
+            "Free-tier quota reached across fallback models. Try again shortly or add your own API key.",
           code: "QUOTA_EXCEEDED",
         },
         { status: 429 }
+      );
+    }
+    if (lower.includes("503") || lower.includes("unavailable") || lower.includes("high demand")) {
+      return NextResponse.json(
+        {
+          error:
+            "All fallback models are temporarily experiencing high demand. Please try again in a few seconds.",
+          code: "SERVICE_UNAVAILABLE",
+        },
+        { status: 503 }
       );
     }
 
