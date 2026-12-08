@@ -6,6 +6,25 @@ Unlike a chat prompt that spits out static text, QuoteCraft connects your **priv
 
 ---
 
+## Demo Screenshots
+
+### 1. Workbench: Smart Deal Intake, Commercial Scope Audit & Private Margin Calculator
+![Workbench & Commercial Scope Audit](public/screenshots/01-workbench-pricing.png)
+
+### 2. Editorial Client Preview with Topic SVGs
+![Editorial Client Preview](public/screenshots/02-client-preview.png)
+
+### 3. Quotes Pipeline Dashboard (Open Value, Signed Revenue & Margins)
+![Quotes Pipeline Dashboard](public/screenshots/03-quotes-pipeline.png)
+
+### 4. Rate Card & Brand Kit (Client Rates vs. Private Internal Costs)
+![Rate Card and Brand Kit](public/screenshots/04-rate-card.png)
+
+### 5. Live Client Portal (`/q/[token]`): Interactive Optional Add-Ons, Milestones & E-Signature
+![Live Client Portal and E-Signature](public/screenshots/05-client-portal-esign.png)
+
+---
+
 ## What Makes It Different From a Chat Prompt
 
 1. **Interactive Live Client Quotes & E-Signature (`/q/[token]`):** Send a live link where clients toggle optional add-ons (watching totals and payment milestones recalculate live), submit change requests, or draw their signature on an HTML5 canvas to approve and lock the quote.
