@@ -1,5 +1,7 @@
 # QuoteCraft
 
+**Live Demo:** https://quotecraft-ai-mu.vercel.app
+
 **QuoteCraft** is an end-to-end commercial quoting, margin-pricing, and interactive client-approval platform built for freelancers, agencies, and trade contractors.
 
 Unlike a chat prompt that spits out static text, QuoteCraft connects your **private Rate Card & internal costs**, **multi-modal deal intake** (emails, RFP PDFs, screenshots, or voice notes), **commercial scope-risk auditing**, **interactive client quote links (`/q/[token]`) with live optional add-ons & canvas e-signatures**, and **1-click quote-to-invoice conversion**.
@@ -74,3 +76,11 @@ Unlike a chat prompt that spits out static text, QuoteCraft connects your **priv
 - `npm run build` — Build production bundle
 - `npm run start` — Start production server
 - `npm run lint` — Run ESLint
+
+---
+
+## Contribution & AI-Assisted Development
+
+I conceived the product direction, led the overhaul from a static prompt generator into a commercial quoting workbench (Rate Cards, private profit margin tracking, commercial scope-risk auditing, interactive client links with e-signatures, and 1-click invoicing), directed the editorial paper-and-ink visual design, deployed the app on Vercel, and tested the full deal lifecycle.
+
+**AI-Assisted Tools Used:** Built with **Google Antigravity** for Next.js App Router implementation, TypeScript/Zod schema design, API routes, and verification. The application itself runs on the **Google Gemini API** (`@google/genai`) with structured JSON schemas, multimodal PDF/image intake, and automatic model fallback.
