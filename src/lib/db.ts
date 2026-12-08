@@ -1,4 +1,3 @@
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import fs from "fs";
 import path from "path";
 import {
@@ -14,30 +13,9 @@ interface LocalStoreShape {
   quotes: Record<string, QuoteRecord>;
 }
 
-// Persist across hot reloads in Node / dev
 const globalForStore = globalThis as unknown as {
   __qcLocalStore?: LocalStoreShape;
-  __qcSupabase?: SupabaseClient | null;
 };
-
-export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  );
-}
-
-function getSupabase(): SupabaseClient | null {
-  if (!isSupabaseConfigured()) return null;
-  if (!globalForStore.__qcSupabase) {
-    globalForStore.__qcSupabase = createClient(
-      process.env.SUPABASE_URL!.trim(),
-      process.env.SUPABASE_SERVICE_ROLE_KEY!.trim(),
-      { auth: { persistSession: false } }
-    );
-  }
-  return globalForStore.__qcSupabase;
-}
 
 function loadLocalStore(): LocalStoreShape {
   if (globalForStore.__qcLocalStore) {
@@ -53,7 +31,7 @@ function loadLocalStore(): LocalStoreShape {
       }
     }
   } catch {
-    // Ignore file read errors in read-only runtimes
+    // Ignore read errors in read-only runtimes
   }
   globalForStore.__qcLocalStore = { quotes: {} };
   return globalForStore.__qcLocalStore;
@@ -64,24 +42,13 @@ function saveLocalStore(store: LocalStoreShape): void {
   try {
     fs.writeFileSync(LOCAL_DB_PATH, JSON.stringify(store), "utf-8");
   } catch {
-    // Ignore write failures in read-only serverless fs
+    // Ignore write failures in read-only runtimes
   }
 }
 
-export async function listQuotes(studioId: string = "default"): Promise<QuoteRecord[]> {
-  const sb = getSupabase();
-  if (sb) {
-    const { data, error } = await sb
-      .from("qc_quotes")
-      .select("payload")
-      .eq("studio_id", studioId)
-      .order("updated_at", { ascending: false })
-      .limit(100);
-    if (!error && data) {
-      return data.map((row) => row.payload as QuoteRecord);
-    }
-  }
-
+export async function listQuotes(
+  studioId: string = "default"
+): Promise<QuoteRecord[]> {
   const store = loadLocalStore();
   return Object.values(store.quotes)
     .filter((q) => q.studioId === studioId)
@@ -89,35 +56,13 @@ export async function listQuotes(studioId: string = "default"): Promise<QuoteRec
 }
 
 export async function getQuoteById(id: string): Promise<QuoteRecord | null> {
-  const sb = getSupabase();
-  if (sb) {
-    const { data, error } = await sb
-      .from("qc_quotes")
-      .select("payload")
-      .eq("id", id)
-      .maybeSingle();
-    if (!error && data?.payload) {
-      return data.payload as QuoteRecord;
-    }
-  }
-
   const store = loadLocalStore();
   return store.quotes[id] ?? null;
 }
 
-export async function getQuoteByToken(token: string): Promise<QuoteRecord | null> {
-  const sb = getSupabase();
-  if (sb) {
-    const { data, error } = await sb
-      .from("qc_quotes")
-      .select("payload")
-      .eq("public_token", token)
-      .maybeSingle();
-    if (!error && data?.payload) {
-      return data.payload as QuoteRecord;
-    }
-  }
-
+export async function getQuoteByToken(
+  token: string
+): Promise<QuoteRecord | null> {
   const store = loadLocalStore();
   return Object.values(store.quotes).find((q) => q.publicToken === token) ?? null;
 }
@@ -131,32 +76,6 @@ export async function upsertQuote(record: QuoteRecord): Promise<QuoteRecord> {
     createdAt: record.createdAt || now,
   };
 
-  const sb = getSupabase();
-  if (sb) {
-    const { error } = await sb.from("qc_quotes").upsert({
-      id: normalized.id,
-      studio_id: normalized.studioId,
-      public_token: normalized.publicToken,
-      status: normalized.status,
-      quote_number: normalized.data.quoteNumber,
-      project_title: normalized.data.projectTitle,
-      client_name: normalized.data.client.name,
-      currency: normalized.data.currency,
-      grand_total: normalized.data.grandTotal,
-      profit_margin_percent: normalized.data.profitMarginPercent,
-      view_count: normalized.viewCount,
-      last_viewed_at: normalized.lastViewedAt ?? null,
-      payload: normalized,
-      created_at: normalized.createdAt,
-      updated_at: normalized.updatedAt,
-    });
-    if (error) {
-      console.error("[QuoteCraft DB] Supabase upsert failed, falling back to local:", error.message);
-    } else {
-      return normalized;
-    }
-  }
-
   const store = loadLocalStore();
   store.quotes[normalized.id] = normalized;
   saveLocalStore(store);
@@ -164,12 +83,6 @@ export async function upsertQuote(record: QuoteRecord): Promise<QuoteRecord> {
 }
 
 export async function deleteQuote(id: string): Promise<boolean> {
-  const sb = getSupabase();
-  if (sb) {
-    const { error } = await sb.from("qc_quotes").delete().eq("id", id);
-    if (!error) return true;
-  }
-
   const store = loadLocalStore();
   if (store.quotes[id]) {
     delete store.quotes[id];
@@ -179,7 +92,9 @@ export async function deleteQuote(id: string): Promise<boolean> {
   return false;
 }
 
-export async function recordQuoteView(token: string): Promise<QuoteRecord | null> {
+export async function recordQuoteView(
+  token: string
+): Promise<QuoteRecord | null> {
   const existing = await getQuoteByToken(token);
   if (!existing) return null;
 
@@ -187,7 +102,10 @@ export async function recordQuoteView(token: string): Promise<QuoteRecord | null
     ...existing,
     viewCount: (existing.viewCount || 0) + 1,
     lastViewedAt: new Date().toISOString(),
-    status: existing.status === "sent" || existing.status === "draft" ? "viewed" : existing.status,
+    status:
+      existing.status === "sent" || existing.status === "draft"
+        ? "viewed"
+        : existing.status,
   };
   return upsertQuote(updated);
 }
@@ -267,7 +185,9 @@ export async function addCommentByToken(
   return upsertQuote(updated);
 }
 
-export async function convertQuoteToInvoice(id: string): Promise<QuoteRecord | null> {
+export async function convertQuoteToInvoice(
+  id: string
+): Promise<QuoteRecord | null> {
   const existing = await getQuoteById(id);
   if (!existing) return null;
 
@@ -279,7 +199,8 @@ export async function convertQuoteToInvoice(id: string): Promise<QuoteRecord | n
     ...existing,
     status: "invoiced",
     invoiceNumber: invoiceNum,
-    invoiceIssuedAt: existing.invoiceIssuedAt || new Date().toISOString().slice(0, 10),
+    invoiceIssuedAt:
+      existing.invoiceIssuedAt || new Date().toISOString().slice(0, 10),
   };
   return upsertQuote(updated);
 }

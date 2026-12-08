@@ -22,7 +22,7 @@ Unlike a chat prompt that spits out static text, QuoteCraft connects your **priv
 - **Styling:** Tailwind CSS v4 + `lucide-react` (Warm paper-and-ink editorial studio theme)
 - **AI SDK:** `@google/genai` with automatic model fallback (`gemini-4-hydrogen` → `gemini-3.5-flash-lite` → `gemini-3.5-flash` → `gemini-3.5-pro`)
 - **Validation:** `zod`
-- **Persistence:** Optional **Supabase Postgres** (`supabase/migrations/001_initial_schema.sql`) with zero-config local + URL-encoded fallback links for instant Vercel deployment
+- **Persistence:** Zero-config local workspace persistence + URL-encoded interactive client links (`/q/[token]`) for instant Vercel deployment
 - **Export:** `html-to-image` (`2x` PNG) & multi-page A4 `@media print` PDF
 
 ---
@@ -40,7 +40,6 @@ Unlike a chat prompt that spits out static text, QuoteCraft connects your **priv
    ```
    - `GEMINI_API_KEY` — Required for Smart Deal Intake (or enter via **API Key** in the header).
    - `GEMINI_MODEL` *(optional)* — Preferred primary model before automatic fallback.
-   - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` *(optional)* — Connects a dedicated Supabase Postgres project for cross-device live `/q/[token]` persistence, view receipts, client comments, and saved e-signatures. Run `supabase/migrations/001_initial_schema.sql` in your Supabase SQL Editor.
 
 3. **Run the development server:**
    ```bash

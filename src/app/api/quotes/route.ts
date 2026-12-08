@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { QuoteRecordSchema } from "@/types/quote";
-import { isSupabaseConfigured, listQuotes, upsertQuote } from "@/lib/db";
+import { listQuotes, upsertQuote } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
   const studioId = req.nextUrl.searchParams.get("studioId") || "default";
   const quotes = await listQuotes(studioId);
-  return NextResponse.json({
-    quotes,
-    supabaseEnabled: isSupabaseConfigured(),
-  });
+  return NextResponse.json({ quotes });
 }
 
 export async function POST(req: NextRequest) {
@@ -22,10 +19,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const saved = await upsertQuote(parsed.data);
-    return NextResponse.json({
-      quote: saved,
-      supabaseEnabled: isSupabaseConfigured(),
-    });
+    return NextResponse.json({ quote: saved });
   } catch (err) {
     console.error("[QuoteCraft POST /api/quotes]", err);
     return NextResponse.json(

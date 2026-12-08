@@ -75,7 +75,6 @@ export default function QuoteCraftApp() {
   const [workbenchMode, setWorkbenchMode] = useState<WorkbenchViewMode>("build");
 
   const [studioId, setStudioId] = useState<string>("default");
-  const [supabaseEnabled, setSupabaseEnabled] = useState<boolean>(false);
   const [brand, setBrand] = useState<BrandProfile>(DEFAULT_BRAND_PROFILE);
   const [rateCard, setRateCard] = useState<RateCardItem[]>(
     STARTER_RATE_CARD_PACKS["Digital & Web Studio"]
@@ -131,7 +130,6 @@ export default function QuoteCraftApp() {
       .then((res) => (res.ok ? res.json() : null))
       .then((payload) => {
         if (!payload) return;
-        setSupabaseEnabled(Boolean(payload.supabaseEnabled));
         if (Array.isArray(payload.quotes) && payload.quotes.length > 0) {
           setQuotes((prev) => {
             const byId = new Map<string, QuoteRecord>();
@@ -171,15 +169,11 @@ export default function QuoteCraftApp() {
     saveLocalQuotes(nextList);
 
     try {
-      const res = await fetch("/api/quotes", {
+      await fetch("/api/quotes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updated),
       });
-      if (res.ok) {
-        const json = await res.json();
-        setSupabaseEnabled(Boolean(json.supabaseEnabled));
-      }
     } catch {
       // Local cache already saved
     }
@@ -304,10 +298,6 @@ export default function QuoteCraftApp() {
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
     const base = `${origin}/q/${encodeURIComponent(promoted.publicToken)}`;
-
-    if (supabaseEnabled) {
-      return base;
-    }
     const snapshot = encodeClientQuoteSnapshot(sanitizeQuoteForClient(promoted));
     return `${base}?d=${snapshot}`;
   };
