@@ -1,11 +1,40 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import {
+  IntakeRequest,
   QuoteData,
   QuoteDataSchema,
   recalculateQuoteMath,
-  type GenerateRequest,
 } from "@/types/quote";
-import { sanitizeQuoteCss, sanitizeQuoteHtml } from "@/lib/sanitize-html";
+import { sanitizeSvg } from "@/lib/sanitize-html";
+
+const DEFAULT_MODEL_CHAIN = [
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.5-pro",
+];
+
+function getModelFallbackChain(): string[] {
+  const envModel = process.env.GEMINI_MODEL?.trim();
+  const list = envModel ? [envModel, ...DEFAULT_MODEL_CHAIN] : DEFAULT_MODEL_CHAIN;
+  return Array.from(new Set(list));
+}
+
+function isRetryableModelError(err: unknown): boolean {
+  const msg =
+    err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    msg.includes("503") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("overloaded") ||
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("404") ||
+    msg.includes("not_found") ||
+    msg.includes("no longer available")
+  );
+}
 
 const QUOTE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -15,7 +44,6 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
     validUntil: { type: Type.STRING },
     language: { type: Type.STRING },
     currency: { type: Type.STRING },
-    suggestedAccentHex: { type: Type.STRING },
     sender: {
       type: Type.OBJECT,
       properties: {
@@ -49,26 +77,120 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
           quantity: { type: Type.NUMBER },
           unit: { type: Type.STRING },
           unitPrice: { type: Type.NUMBER },
-          lineTotal: { type: Type.NUMBER },
+          unitCost: { type: Type.NUMBER },
+          isOptional: { type: Type.BOOLEAN },
+          isSelected: { type: Type.BOOLEAN },
+          matchedRateCardId: { type: Type.STRING },
         },
-        required: ["id", "name", "description", "quantity", "unit", "unitPrice", "lineTotal"],
+        required: [
+          "id",
+          "name",
+          "description",
+          "quantity",
+          "unit",
+          "unitPrice",
+          "unitCost",
+          "isOptional",
+          "isSelected",
+        ],
       },
     },
+    discountPercent: { type: Type.NUMBER },
     taxRatePercent: { type: Type.NUMBER },
     taxLabel: { type: Type.STRING },
-    subtotal: { type: Type.NUMBER },
-    taxAmount: { type: Type.NUMBER },
-    grandTotal: { type: Type.NUMBER },
+    milestones: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING },
+          label: { type: Type.STRING },
+          percent: { type: Type.NUMBER },
+          dueTrigger: { type: Type.STRING },
+        },
+        required: ["id", "label", "percent", "dueTrigger"],
+      },
+    },
     timeline: { type: Type.STRING },
     paymentTerms: { type: Type.STRING },
     notes: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
     },
+    scopeRisks: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING },
+          severity: { type: Type.STRING },
+          title: { type: Type.STRING },
+          explanation: { type: Type.STRING },
+          suggestedItem: {
+            type: Type.OBJECT,
+            properties: {
+              name: { type: Type.STRING },
+              description: { type: Type.STRING },
+              quantity: { type: Type.NUMBER },
+              unit: { type: Type.STRING },
+              unitPrice: { type: Type.NUMBER },
+              unitCost: { type: Type.NUMBER },
+              isOptional: { type: Type.BOOLEAN },
+            },
+            required: [
+              "name",
+              "description",
+              "quantity",
+              "unit",
+              "unitPrice",
+              "unitCost",
+              "isOptional",
+            ],
+          },
+          suggestedNote: { type: Type.STRING },
+        },
+        required: ["id", "severity", "title", "explanation"],
+      },
+    },
+    themePack: {
+      type: Type.OBJECT,
+      properties: {
+        themeName: { type: Type.STRING },
+        layoutStyle: { type: Type.STRING },
+        accentHex: { type: Type.STRING },
+        surfaceHex: { type: Type.STRING },
+        headerBgHex: { type: Type.STRING },
+        headerInkHex: { type: Type.STRING },
+        useSerifHeadings: { type: Type.BOOLEAN },
+        topicSvgs: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              label: { type: Type.STRING },
+              svg: { type: Type.STRING },
+            },
+            required: ["id", "label", "svg"],
+          },
+        },
+      },
+      required: [
+        "themeName",
+        "layoutStyle",
+        "accentHex",
+        "surfaceHex",
+        "headerBgHex",
+        "headerInkHex",
+        "useSerifHeadings",
+        "topicSvgs",
+      ],
+    },
     labels: {
       type: Type.OBJECT,
       properties: {
         quoteHeading: { type: Type.STRING },
+        invoiceHeading: { type: Type.STRING },
         preparedFor: { type: Type.STRING },
         preparedBy: { type: Type.STRING },
         issueDate: { type: Type.STRING },
@@ -78,13 +200,17 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
         unitPrice: { type: Type.STRING },
         total: { type: Type.STRING },
         subtotal: { type: Type.STRING },
+        discount: { type: Type.STRING },
         grandTotal: { type: Type.STRING },
+        optionalAddOns: { type: Type.STRING },
+        paymentSchedule: { type: Type.STRING },
         termsAndNotes: { type: Type.STRING },
         timeline: { type: Type.STRING },
         paymentTerms: { type: Type.STRING },
       },
       required: [
         "quoteHeading",
+        "invoiceHeading",
         "preparedFor",
         "preparedBy",
         "issueDate",
@@ -94,20 +220,14 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
         "unitPrice",
         "total",
         "subtotal",
+        "discount",
         "grandTotal",
+        "optionalAddOns",
+        "paymentSchedule",
         "termsAndNotes",
         "timeline",
         "paymentTerms",
       ],
-    },
-    customDesign: {
-      type: Type.OBJECT,
-      properties: {
-        themeName: { type: Type.STRING },
-        html: { type: Type.STRING },
-        css: { type: Type.STRING },
-      },
-      required: ["themeName", "html", "css"],
     },
   },
   required: [
@@ -116,21 +236,20 @@ const QUOTE_RESPONSE_SCHEMA: Schema = {
     "validUntil",
     "language",
     "currency",
-    "suggestedAccentHex",
     "sender",
     "client",
     "projectTitle",
     "executiveSummary",
     "items",
+    "discountPercent",
     "taxRatePercent",
     "taxLabel",
-    "subtotal",
-    "taxAmount",
-    "grandTotal",
+    "milestones",
     "paymentTerms",
     "notes",
+    "scopeRisks",
+    "themePack",
     "labels",
-    "customDesign",
   ],
 };
 
@@ -138,36 +257,8 @@ function formatIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-const DEFAULT_MODEL_CHAIN = [
-  "gemini-4-hydrogen",
-  "gemini-3.5-flash-lite",
-  "gemini-3.5-flash",
-  "gemini-3.5-pro",
-];
-
-function getModelFallbackChain(): string[] {
-  const envModel = process.env.GEMINI_MODEL?.trim();
-  const list = envModel ? [envModel, ...DEFAULT_MODEL_CHAIN] : DEFAULT_MODEL_CHAIN;
-  return Array.from(new Set(list));
-}
-
-function isRetryableModelError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-  return (
-    msg.includes("503") ||
-    msg.includes("unavailable") ||
-    msg.includes("high demand") ||
-    msg.includes("overloaded") ||
-    msg.includes("429") ||
-    msg.includes("resource_exhausted") ||
-    msg.includes("404") ||
-    msg.includes("not_found") ||
-    msg.includes("no longer available")
-  );
-}
-
-export async function generateQuoteWithGemini(
-  input: GenerateRequest,
+export async function generateGroundedQuote(
+  input: IntakeRequest,
   apiKey: string
 ): Promise<QuoteData> {
   const ai = new GoogleGenAI({ apiKey });
@@ -178,72 +269,94 @@ export async function generateQuoteWithGemini(
   const todayIso = formatIsoDate(today);
   const validUntilIso = formatIsoDate(validUntilDate);
 
+  const rateCardText =
+    input.rateCard && input.rateCard.length > 0
+      ? `\nSender's Private Rate Card Catalog (ALWAYS match deliverables to these exact unitPrice, unitCost, unit, and set matchedRateCardId when a deliverable corresponds to a catalog item):\n${JSON.stringify(
+          input.rateCard
+        )}`
+      : "";
+
+  const brandText = input.brandProfile
+    ? `\nSender Brand Profile (use as sender defaults unless the brief explicitly specifies a different sender):\n${JSON.stringify(
+        {
+          name: input.brandProfile.name,
+          roleOrTagline: input.brandProfile.roleOrTagline,
+          email: input.brandProfile.email,
+          phone: input.brandProfile.phone,
+          address: input.brandProfile.address,
+          defaultCurrency: input.brandProfile.defaultCurrency,
+          defaultTaxRate: input.brandProfile.defaultTaxRate,
+        }
+      )}`
+    : "";
+
   const overrides: string[] = [];
-  if (input.senderName) overrides.push(`Sender Name (use verbatim): ${input.senderName}`);
-  if (input.clientName) overrides.push(`Client Name (use verbatim): ${input.clientName}`);
-  if (input.currency) overrides.push(`Currency (use this currency): ${input.currency}`);
+  if (input.clientName) overrides.push(`Client Name override: ${input.clientName}`);
+  if (input.currency) overrides.push(`Currency override: ${input.currency}`);
   if (typeof input.taxRatePercent === "number") {
-    overrides.push(`Tax Rate Percent (use exact value): ${input.taxRatePercent}%`);
+    overrides.push(`Tax Rate override: ${input.taxRatePercent}%`);
   }
 
-  const systemInstruction = `You are QuoteCraft AI, a senior commercial proposal writer and pricing strategist.
-Your task is to transform messy, unstructured project notes into a polished, client-ready business quote in strict JSON.
-
-Rules:
-1. Language & Localization: Detect the primary language of the user's input (e.g., "en", "hu", "de", "es", "fr"). Write ALL copy, item names, descriptions, notes, taxLabel, and ALL fields in \`labels\` in that exact language.
-2. Dates & Quote Number:
-   - \`issueDate\`: "${todayIso}"
-   - \`validUntil\`: "${validUntilIso}" (unless the user specifies another validity window)
-   - \`quoteNumber\`: Generate a realistic code like "Q-${today.getFullYear()}-XXXX" (4 random digits).
-3. Currency & Pricing:
-   - Infer ISO currency code from symbols/text (e.g., $ -> USD, € -> EUR, £ -> GBP, Ft -> HUF). Default to "USD" if unspecified.
-   - Extract all deliverables into structured \`items\`. If the user gives a total budget without item prices, break it down sensibly. If prices are missing entirely, estimate realistic market rates for the described scope.
-   - Ensure \`quantity >= 0\` and \`unitPrice >= 0\`. Set \`lineTotal = quantity * unitPrice\`.
-   - Set \`taxRatePercent\` to 0 if not mentioned or tax-exempt. Set \`taxLabel\` appropriately in the detected language (e.g., "Sales Tax (8.5%)", "VAT (27%)", "ÁFA (27%)", "Tax (0%)").
-4. Visual Accent:
-   - \`suggestedAccentHex\`: Pick a tasteful, high-contrast, accessible hex color (#RRGGBB) suited to the industry (e.g., #2563EB for tech/SaaS, #0F766E for architecture/sustainability, #7C3AED for creative/video, #B45309 for craft/renovation, #1E293B for legal/consulting).
-5. Copy Quality:
-   - \`executiveSummary\`: 2-3 crisp, persuasive, client-focused sentences.
-   - \`items[].description\`: 1 clear, professional sentence detailing the deliverable.
-   - \`notes\`: 2-4 concise bullet points covering assumptions, revisions, validity, and next steps.
-   - If sender or client details are missing, infer sensible placeholders like "Your Studio" or "Valued Client" (never leave required strings empty).
-6. Bespoke Project-Specific HTML, CSS & Topic SVGs (\`customDesign\`):
-   - Do NOT use a generic boilerplate layout. Craft a unique, designer-grade HTML + CSS quote tailored to the exact industry, mood, and project type:
-     * \`themeName\`: Short evocative name (e.g. "Architectural Blueprint", "Cinema Slate", "Editorial Studio", "Botanical Craft").
-     * \`html\`: Complete inner markup wrapped in a single \`<div class="qc-doc">...</div>\`. Include all quote details (heading, quoteNumber, dates, sender, client, projectTitle, executiveSummary, line items table/cards, totals, timeline, paymentTerms, notes) in the detected language.
-     * Topic-Matching Inline SVGs: You MUST include 2 to 4 crisp, hand-crafted inline \`<svg>\` elements (with explicit \`width\`, \`height\`, \`viewBox\`, clean paths/strokes) that visually match the project topic! Examples:
-       - Construction / Renovation: hammer, wrench, trowel, or subtle architectural blueprint corner/grid SVG.
-       - Video / Film Production: cinema camera, clapperboard, or aperture/filmstrip SVG.
-       - Web Design / Branding: vector pen nib, bezier curve, or browser/grid SVG.
-       - Consulting / Legal / Finance: balance scale, shield, or seal SVG.
-     * Live-Hydrated Semantic Tokens (CRITICAL): Inside \`html\`, you MUST use these exact placeholder tokens so inline edits update the document live without desync:
-       - \`{{QUOTE_HEADING}}\`, \`{{QUOTE_NUMBER}}\`, \`{{ISSUE_DATE}}\`, \`{{VALID_UNTIL}}\`
-       - \`{{PROJECT_TITLE}}\`, \`{{EXECUTIVE_SUMMARY}}\`
-       - \`{{SENDER_NAME}}\`, \`{{SENDER_TAGLINE}}\`, \`{{SENDER_CONTACT}}\`
-       - \`{{CLIENT_NAME}}\`, \`{{CLIENT_COMPANY}}\`, \`{{CLIENT_EMAIL}}\`
-       - \`{{ITEMS_TABLE}}\` (this injects \`<table class="qc-items-table">\` with \`.qc-th-desc\`, \`.qc-th-num\`, \`.qc-item-row\`, \`.qc-item-name\`, \`.qc-item-desc\`, \`.qc-item-cell-num\`, \`.qc-item-total\`)
-       - \`{{SUBTOTAL}}\`, \`{{TAX_LABEL}}\`, \`{{TAX_AMOUNT}}\` (only if \`taxRatePercent > 0\`), \`{{GRAND_TOTAL}}\`
-       - \`{{TIMELINE}}\`, \`{{PAYMENT_TERMS}}\`, \`{{NOTES_LIST}}\` (injects \`<ul class="qc-notes-list">\`)
-     * \`css\`: Clean, self-contained CSS where EVERY rule is scoped under \`.qc-doc\` (never style \`body\`, \`html\`, or \`*\` globally). Style \`.qc-doc .qc-items-table\`, \`.qc-doc .qc-items-table th\`, \`.qc-doc .qc-items-table td\`, \`.qc-doc .qc-item-name\`, \`.qc-doc .qc-item-desc\`, and \`.qc-doc .qc-notes-list\` to match your bespoke theme! Set \`.qc-doc { width: 794px; min-height: 1123px; box-sizing: border-box; font-family: var(--font-inter), system-ui, sans-serif; }\`. You may also use \`var(--font-serif-accent), Georgia, serif\` for editorial headings and \`var(--font-jetbrains-mono), monospace\` for numbers/codes. Ensure high contrast and print-friendly colors (no external URLs, no \`@import\`, no \`<script>\`).`;
-
   const refinementBlock = input.refinementInstruction
-    ? `\nRefinement Request from User:\n${input.refinementInstruction}\n${
+    ? `\nRefinement Instruction from Sender:\n${input.refinementInstruction}\n${
         input.existingQuote
-          ? `\nCurrent Quote JSON to refine (preserve existing details unless the refinement asks to change them):\n${JSON.stringify(
-              { ...input.existingQuote, customDesign: undefined }
+          ? `\nExisting Quote JSON (preserve unmodified items, rates, and details):\n${JSON.stringify(
+              input.existingQuote
             )}`
           : ""
       }`
     : "";
 
-  const userContent = [
-    "Unstructured project notes:",
-    input.prompt,
-    overrides.length > 0 ? `\nExplicit user overrides:\n${overrides.join("\n")}` : "",
+  const systemInstruction = `You are QuoteCraft's senior commercial estimator, deal strategist, and design director.
+Your job is to transform messy client emails, site-visit voice transcripts, RFP PDFs, or screenshots into a commercially airtight, high-converting interactive quote.
+
+Rules:
+1. Language & Localization:
+   - Detect the primary language of the input ("en", "hu", "de", "es", "fr", etc.).
+   - Write ALL copy, item names, descriptions, milestones, notes, scopeRisks, taxLabel, and ALL fields in \`labels\` in that language.
+2. Grounded Rate Card Matching & Internal Costing:
+   - If the sender's Rate Card Catalog is provided, match every applicable deliverable to its exact \`unitPrice\`, \`unitCost\`, \`unit\`, and \`matchedRateCardId\`.
+   - For items NOT in the Rate Card, use any explicit price from the brief; if missing, estimate a realistic market \`unitPrice\` and a realistic internal \`unitCost\` (~45–60% of unitPrice) so the sender's margin calculator works immediately.
+3. Interactive Optional Add-Ons (\`isOptional\`):
+   - Mark upsell, nice-to-have, or client-requested "maybe / optional" deliverables with \`isOptional: true\`.
+   - Set \`isSelected: true\` if recommended by default or \`false\` if it's an extra upgrade. Always include at least 1 smart optional add-on when relevant so the client can customize their scope on the live link.
+4. Payment Milestones (\`milestones\`):
+   - Extract or propose a clear 2–3 stage payment schedule whose \`percent\` values sum to exactly 100 (e.g., 40% Deposit / 30% Midpoint / 30% Launch, or 50% Deposit / 50% Delivery).
+5. Commercial Scope-Risk Audit (\`scopeRisks\` — CRITICAL VALUE ADD):
+   - Carefully audit the messy client brief/attachment for margin traps, vague promises ("unlimited revisions", "handle hosting/permits", "fast turnaround"), or unpriced dependencies.
+   - Return 2 to 3 specific, sharp \`scopeRisks\` with \`severity\` ("high" | "medium" | "low"), a concise \`title\`, an actionable \`explanation\`, and whenever possible a ready-to-insert \`suggestedItem\` (with realistic \`unitPrice\` & \`unitCost\`) or \`suggestedNote\` so the sender can protect their margin in one click.
+6. Project-Tailored Visual Theme & Topic SVGs (\`themePack\`):
+   - Pick \`layoutStyle\` from: "editorial" (warm refined serif/print), "blueprint" (architectural/technical construction grid), "studio" (clean modern agency), or "obsidian" (dark charcoal cinema/creative).
+   - Pick tasteful, high-contrast hex colors (\`accentHex\`, \`surfaceHex\`, \`headerBgHex\`, \`headerInkHex\`) tailored to the industry.
+   - Generate 2 crisp, clean inline \`<svg>\` icons in \`topicSvgs\` (each \`width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"\`) that match the exact trade/topic (e.g., hammer & drafting compass for construction, cinema camera & clapperboard for video, pen nib & wireframe grid for web design). Never include scripts or external URLs.
+7. Dates & Quote Number:
+   - \`issueDate\`: "${todayIso}"
+   - \`validUntil\`: "${validUntilIso}"
+   - \`quoteNumber\`: "Q-${today.getFullYear()}-XXXX" (4 random digits).`;
+
+  const textPrompt = [
+    input.prompt ? `Client Brief / Notes:\n${input.prompt}` : "Extract the full project scope and quote from the attached document/image.",
+    brandText,
+    rateCardText,
+    overrides.length > 0 ? `\nOverrides:\n${overrides.join("\n")}` : "",
     refinementBlock,
   ]
     .filter(Boolean)
     .join("\n");
+
+  const parts: Array<
+    | { text: string }
+    | { inlineData: { mimeType: string; data: string } }
+  > = [{ text: textPrompt }];
+
+  if (input.attachment?.base64Data && input.attachment?.mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: input.attachment.mimeType,
+        data: input.attachment.base64Data,
+      },
+    });
+  }
 
   let rawText: string | undefined;
   let lastError: unknown;
@@ -252,12 +365,12 @@ Rules:
     try {
       const response = await ai.models.generateContent({
         model,
-        contents: userContent,
+        contents: [{ role: "user", parts }],
         config: {
           systemInstruction,
           responseMimeType: "application/json",
           responseSchema: QUOTE_RESPONSE_SCHEMA,
-          temperature: 0.35,
+          temperature: 0.3,
         },
       });
       if (response.text) {
@@ -283,27 +396,58 @@ Rules:
   try {
     parsedJson = JSON.parse(rawText);
   } catch {
-    throw new Error("Gemini returned invalid JSON.");
+    throw new Error("Model returned invalid JSON.");
   }
 
-  const validated = QuoteDataSchema.parse(parsedJson);
+  // Normalize layoutStyle & severity safely before strict Zod validation
+  const rawObj = parsedJson as Record<string, unknown>;
+  if (rawObj.themePack && typeof rawObj.themePack === "object") {
+    const tp = rawObj.themePack as Record<string, unknown>;
+    const validLayouts = ["editorial", "blueprint", "studio", "obsidian"];
+    if (!validLayouts.includes(String(tp.layoutStyle))) {
+      tp.layoutStyle = "editorial";
+    }
+    if (Array.isArray(tp.topicSvgs)) {
+      tp.topicSvgs = tp.topicSvgs
+        .map((s: Record<string, unknown>, idx: number) => ({
+          id: String(s.id || `svg-${idx + 1}`),
+          label: String(s.label || "Topic icon"),
+          svg: sanitizeSvg(String(s.svg || "")),
+        }))
+        .filter((s: { svg: string }) => s.svg.length > 0);
+    }
+  }
 
-  // Enforce explicit user overrides if provided
-  if (input.senderName) validated.sender.name = input.senderName;
+  if (Array.isArray(rawObj.scopeRisks)) {
+    rawObj.scopeRisks = rawObj.scopeRisks.map(
+      (r: Record<string, unknown>, idx: number) => ({
+        ...r,
+        id: String(r.id || `risk-${idx + 1}`),
+        severity: ["high", "medium", "low"].includes(String(r.severity))
+          ? r.severity
+          : "medium",
+        dismissed: false,
+      })
+    );
+  }
+
+  const validated = QuoteDataSchema.parse(rawObj);
+
+  // Merge sender brand logo & payment instructions if configured
+  if (input.brandProfile) {
+    validated.sender = {
+      ...validated.sender,
+      logoDataUrl: input.brandProfile.logoDataUrl,
+      paymentInstructions: input.brandProfile.paymentInstructions,
+      paymentLinkUrl: input.brandProfile.paymentLinkUrl,
+    };
+  }
+
   if (input.clientName) validated.client.name = input.clientName;
   if (input.currency) validated.currency = input.currency;
   if (typeof input.taxRatePercent === "number") {
     validated.taxRatePercent = input.taxRatePercent;
   }
 
-  // Deterministically recalculate all totals on the server
-  const recalculated = recalculateQuoteMath(validated);
-  if (recalculated.customDesign) {
-    recalculated.customDesign = {
-      themeName: recalculated.customDesign.themeName,
-      html: sanitizeQuoteHtml(recalculated.customDesign.html),
-      css: sanitizeQuoteCss(recalculated.customDesign.css),
-    };
-  }
-  return recalculated;
+  return recalculateQuoteMath(validated);
 }

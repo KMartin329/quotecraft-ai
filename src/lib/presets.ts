@@ -1,429 +1,637 @@
-import { QuoteData, recalculateQuoteMath } from "@/types/quote";
+import {
+  BrandProfile,
+  QuoteRecord,
+  RateCardItem,
+  recalculateQuoteMath,
+} from "@/types/quote";
 
-export interface DemoPreset {
+export interface DemoIntake {
   id: string;
   label: string;
-  category: string;
+  trade: string;
   prompt: string;
-  recommendedTemplate: "minimal" | "corporate" | "modern" | "dark";
 }
 
-export const DEMO_PRESETS: DemoPreset[] = [
+export const DEFAULT_BRAND_PROFILE: BrandProfile = {
+  name: "Studio Nord",
+  roleOrTagline: "Digital Product & Commercial Architecture",
+  email: "proposals@studionord.co",
+  phone: "+1 (415) 890-2314",
+  address: "548 Market St, San Francisco, CA",
+  defaultCurrency: "USD",
+  defaultTaxRate: 0,
+  paymentInstructions:
+    "Wire / ACH to Studio Nord LLC · Routing 021000021 · Account 8842-9910 (Reference quote/invoice number)",
+  paymentLinkUrl: "",
+  defaultNotes: [
+    "Valid for 30 days from the date of issue.",
+    "Includes two rounds of consolidated revisions per milestone.",
+    "Additional scope outside listed deliverables is quoted separately prior to work.",
+  ],
+};
+
+export const STARTER_RATE_CARD_PACKS: Record<string, RateCardItem[]> = {
+  "Digital & Web Studio": [
+    {
+      id: "rc-brand",
+      name: "Brand Identity & Design System",
+      description:
+        "Logo system, color palette, typography hierarchy, and reusable Figma component library.",
+      category: "Design",
+      unit: "project",
+      unitPrice: 2800,
+      unitCost: 1100,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-uiux",
+      name: "UX Architecture & High-Fidelity UI",
+      description:
+        "Interactive desktop and mobile prototypes across core marketing or product flows.",
+      category: "Design",
+      unit: "page",
+      unitPrice: 650,
+      unitCost: 260,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-dev",
+      name: "Senior Frontend & Next.js Engineering",
+      description:
+        "Production TypeScript implementation, responsive layouts, CMS wiring, and Core Web Vitals tuning.",
+      category: "Engineering",
+      unit: "hrs",
+      unitPrice: 135,
+      unitCost: 65,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-seo",
+      name: "Technical SEO & Analytics Launch Pack",
+      description:
+        "Structured schema markup, sitemap, conversion tracking, and post-launch QA.",
+      category: "Add-On",
+      unit: "project",
+      unitPrice: 950,
+      unitCost: 300,
+      defaultOptional: true,
+    },
+    {
+      id: "rc-retainer",
+      name: "90-Day Post-Launch Care & Iterations",
+      description:
+        "Priority bug fixes, dependency updates, and up to 6 hours/month of landing page experiments.",
+      category: "Add-On",
+      unit: "month",
+      unitPrice: 850,
+      unitCost: 320,
+      defaultOptional: true,
+    },
+  ],
+  "Renovation & Construction": [
+    {
+      id: "rc-demo",
+      name: "Site Protection, Demolition & Haul-Away",
+      description:
+        "Dust barriers, fixture removal, licensed waste disposal, and subfloor prep.",
+      category: "Prep",
+      unit: "job",
+      unitPrice: 1950,
+      unitCost: 1100,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-plumb",
+      name: "Licensed Plumbing Rough-In & Trim",
+      description:
+        "Supply/drain rerouting, pressure testing, and fixture installation.",
+      category: "Trade",
+      unit: "hrs",
+      unitPrice: 135,
+      unitCost: 78,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-tile",
+      name: "Large-Format Porcelain Tiling",
+      description:
+        "Waterproofing membrane, leveling system, mortar, grout, and precision installation.",
+      category: "Finish",
+      unit: "m²",
+      unitPrice: 155,
+      unitCost: 88,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-heated-floor",
+      name: "Radiant Underfloor Heating Upgrade",
+      description:
+        "Electric hydronic heating mat with programmable smart thermostat.",
+      category: "Add-On",
+      unit: "zone",
+      unitPrice: 1450,
+      unitCost: 760,
+      defaultOptional: true,
+    },
+  ],
+  "Video & Creative Production": [
+    {
+      id: "rc-preprod",
+      name: "Creative Direction, Script & Storyboard",
+      description:
+        "Concept treatment, shot list, casting coordination, and production schedule.",
+      category: "Pre-Production",
+      unit: "project",
+      unitPrice: 1400,
+      unitCost: 550,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-shoot",
+      name: "Full Production Shoot Day (4K Cinema)",
+      description:
+        "Director/DP, cinema camera package, lighting kit, and on-set audio capture.",
+      category: "Production",
+      unit: "days",
+      unitPrice: 2100,
+      unitCost: 1150,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-edit",
+      name: "Post-Production, Color & Sound Design",
+      description:
+        "Narrative edit, DaVinci Resolve color grade, sound mix, and licensed music.",
+      category: "Post",
+      unit: "hrs",
+      unitPrice: 110,
+      unitCost: 48,
+      defaultOptional: false,
+    },
+    {
+      id: "rc-drone",
+      name: "Licensed Aerial Drone B-Roll Package",
+      description:
+        "Part 107 certified pilot, 4K RAW exterior aerials, and airspace clearance.",
+      category: "Add-On",
+      unit: "session",
+      unitPrice: 750,
+      unitCost: 340,
+      defaultOptional: true,
+    },
+  ],
+};
+
+export const DEMO_INTAKES: DemoIntake[] = [
   {
-    id: "web-design",
-    label: "Web Design & Branding",
-    category: "Digital Studio",
-    recommendedTemplate: "modern",
-    prompt: `Client: Clara Vance at Lumina Botanics (clara@luminabotanics.co).
-From: Studio Nord — Brand & Digital Design.
-Need a complete brand refresh + 5-page marketing website in Next.js/Webflow.
-- Brand identity & visual system (logo refinements, typography, color palette, guidelines PDF): $2,400
-- UX wireframes & high-fidelity UI design in Figma (5 core pages + mobile): $3,200
-- Frontend development, CMS setup & SEO optimization: 40 hrs @ $110/hr
-- Copywriting polish & launch QA: $650
-Timeline: 4-5 weeks from deposit. 50% upfront, 50% on launch. 8.5% sales tax. Keep tone warm, confident, modern.`,
+    id: "messy-email-web",
+    label: "Messy Client Email (Web)",
+    trade: "Digital & Web Studio",
+    prompt: `Forwarded email from Clara Vance (clara@luminabotanics.co, Lumina Botanics):
+"Hey! Loved your portfolio. We're launching our new skincare line in 6 weeks and desperately need a brand refresh plus a 5-page marketing website we can edit ourselves. Also thinking maybe we should get SEO/analytics dialed in and someone on call after launch, though budget is tight so maybe quote those as optional? Let's do 40% upfront, 30% on design signoff, 30% on launch. Also we'll probably want you to handle domain/hosting setup and unlimited tweaks until launch."`,
   },
   {
-    id: "video-production",
-    label: "Freelance Video Production",
-    category: "Creative / Media",
-    recommendedTemplate: "dark",
-    prompt: `2-minute product launch film for Apex Robotics (contact: Marcus Chen, VP Marketing).
-Shooter/director: Kova Films.
-Pre-production & scripting + storyboard: 1 project @ €1,200
-2 full shoot days with 4K cinema camera, lighting kit & sound engineer: 2 days @ €1,850/day
-Drone aerial B-roll (licensed pilot): €600
-Post-production: editing, color grading, sound design + 3 social cutdowns (16:9, 9:16, 1:1): 28 hrs @ €95/hr
-Music licensing & stock SFX: €280
-VAT 21%. Delivery within 3 weeks after shoot. 40% booking deposit, 60% upon final master delivery.`,
+    id: "site-visit-reno",
+    label: "Site Visit Notes (Renovation)",
+    trade: "Renovation & Construction",
+    prompt: `Walkthrough voice notes — Miller apartment (David & Hannah Miller, 68m² condo).
+Bathroom + kitchen refresh. Need full demo & haul-away, about 18 hrs plumbing rough-in, 32 m2 large-format porcelain tiling, plus custom oak cabinets & quartz countertops ($6,400, our supplier cost is $4,100). Hannah asked if heated bathroom floors could be an optional upgrade so they can decide later. Keep timeline at 4 weeks. 30% deposit, 40% mid-build, 30% handover. Note: HOA elevator booking + permit fees aren't decided yet.`,
   },
   {
-    id: "apartment-renovation",
-    label: "Apartment Renovation",
-    category: "Architecture & Build",
-    recommendedTemplate: "corporate",
-    prompt: `Full bathroom & kitchen refresh for 68m2 city apartment. Client: David & Hannah Miller.
-Contractor: Oakridge Interiors LLC.
-Demolition & debris haul-away: 1 job @ $1,800
-Plumbing rough-in & fixture installation (shower, vanity, kitchen sink): 18 hrs @ $125/hr
-Electrical rewiring, recessed LED spots & under-cabinet lighting: 14 hrs @ $130/hr
-Large-format porcelain floor & wall tiling (materials + labor): 32 m2 @ $145/m2
-Custom matte oak kitchen cabinetry & quartz countertop installation: $6,400
-Painting & final site cleanup: $950
-Tax: 0% (materials taxed at source / labor exempt). 4 weeks duration, 30% deposit, 40% mid-point, 30% on handover.`,
+    id: "rfp-video",
+    label: "Launch Film Brief (Video)",
+    trade: "Video & Creative Production",
+    prompt: `Apex Robotics — Marcus Chen (VP Marketing, marcus@apexrobotics.io).
+2-minute hardware launch film for CES. Need creative direction/script, 2 shoot days at their warehouse in Munich (in EUR, 19% VAT), plus 26 hours of post-production & color grading. Make aerial drone shots of the test facility and 3 vertical social cutdowns optional add-ons so Marcus can toggle them for his CFO. 50% booking deposit, 50% before final 4K master delivery.`,
   },
 ];
 
-export const INITIAL_SAMPLE_QUOTE: QuoteData = recalculateQuoteMath({
-  quoteNumber: "Q-2026-0412",
-  issueDate: "2026-12-02",
-  validUntil: "2027-01-01",
-  language: "en",
-  currency: "USD",
-  suggestedAccentHex: "#2563EB",
-  sender: {
-    name: "Studio Nord",
-    roleOrTagline: "Brand & Digital Product Studio",
-    email: "hello@studionord.design",
-    phone: "+1 (415) 890-2314",
-    address: "548 Market St, San Francisco, CA",
-  },
-  client: {
-    name: "Clara Vance",
-    company: "Lumina Botanics",
-    email: "clara@luminabotanics.co",
-  },
-  projectTitle: "Brand Refresh & Marketing Website",
-  executiveSummary:
-    "A cohesive brand refresh and high-converting 5-page marketing website crafted to elevate Lumina Botanics' digital presence. Every deliverable is structured for visual clarity, fast performance, and effortless content management.",
-  items: [
+const PEN_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>`;
+const GRID_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>`;
+const HAMMER_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/></svg>`;
+const COMPASS_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
+
+export function createInitialSeedQuotes(): QuoteRecord[] {
+  const seedTimestamp = "2026-12-08T09:00:00.000Z";
+
+  const luminaData = recalculateQuoteMath({
+    quoteNumber: "Q-2026-0412",
+    issueDate: "2026-12-08",
+    validUntil: "2027-01-07",
+    language: "en",
+    currency: "USD",
+    sender: {
+      name: DEFAULT_BRAND_PROFILE.name,
+      roleOrTagline: DEFAULT_BRAND_PROFILE.roleOrTagline,
+      email: DEFAULT_BRAND_PROFILE.email,
+      phone: DEFAULT_BRAND_PROFILE.phone,
+      address: DEFAULT_BRAND_PROFILE.address,
+      paymentInstructions: DEFAULT_BRAND_PROFILE.paymentInstructions,
+    },
+    client: {
+      name: "Clara Vance",
+      company: "Lumina Botanics",
+      email: "clara@luminabotanics.co",
+    },
+    projectTitle: "Brand Refresh & Skincare Launch Website",
+    executiveSummary:
+      "A cohesive brand refresh and fast, editorial 5-page marketing website built to power Lumina Botanics' upcoming skincare launch. Optional growth add-ons below can be toggled directly to tailor the engagement to your launch budget.",
+    items: [
+      {
+        id: "item-1",
+        name: "Brand Identity & Design System",
+        description:
+          "Logo refinement, color palette, editorial typography hierarchy, and reusable Figma component library.",
+        quantity: 1,
+        unit: "project",
+        unitPrice: 2800,
+        unitCost: 1100,
+        lineTotal: 2800,
+        lineCost: 1100,
+        isOptional: false,
+        isSelected: true,
+        matchedRateCardId: "rc-brand",
+      },
+      {
+        id: "item-2",
+        name: "UX Architecture & High-Fidelity UI",
+        description:
+          "Interactive desktop and mobile prototypes across 5 core pages (Home, Collection, Story, Journal, Contact).",
+        quantity: 5,
+        unit: "page",
+        unitPrice: 650,
+        unitCost: 260,
+        lineTotal: 3250,
+        lineCost: 1300,
+        isOptional: false,
+        isSelected: true,
+        matchedRateCardId: "rc-uiux",
+      },
+      {
+        id: "item-3",
+        name: "Senior Frontend & Next.js Engineering",
+        description:
+          "Production Next.js build, headless CMS setup so your team can edit pages easily, and performance tuning.",
+        quantity: 36,
+        unit: "hrs",
+        unitPrice: 135,
+        unitCost: 65,
+        lineTotal: 4860,
+        lineCost: 2340,
+        isOptional: false,
+        isSelected: true,
+        matchedRateCardId: "rc-dev",
+      },
+      {
+        id: "item-4",
+        name: "Technical SEO & Analytics Launch Pack",
+        description:
+          "Structured schema markup, XML sitemap, GA4/conversion events, and pre-launch speed QA.",
+        quantity: 1,
+        unit: "project",
+        unitPrice: 950,
+        unitCost: 300,
+        lineTotal: 950,
+        lineCost: 300,
+        isOptional: true,
+        isSelected: true,
+        matchedRateCardId: "rc-seo",
+      },
+      {
+        id: "item-5",
+        name: "90-Day Post-Launch Care & Iterations",
+        description:
+          "Priority support, dependency updates, and up to 6 hours/month of conversion experiments.",
+        quantity: 3,
+        unit: "month",
+        unitPrice: 850,
+        unitCost: 320,
+        lineTotal: 2550,
+        lineCost: 960,
+        isOptional: true,
+        isSelected: false,
+        matchedRateCardId: "rc-retainer",
+      },
+    ],
+    discountPercent: 0,
+    discountAmount: 0,
+    taxRatePercent: 0,
+    taxLabel: "Tax (0%)",
+    subtotal: 0,
+    optionalAvailableTotal: 0,
+    taxAmount: 0,
+    grandTotal: 0,
+    totalInternalCost: 0,
+    grossProfit: 0,
+    profitMarginPercent: 0,
+    milestones: [
+      {
+        id: "ms-1",
+        label: "Kickoff Deposit",
+        percent: 40,
+        dueTrigger: "Upon quote approval",
+        amount: 0,
+      },
+      {
+        id: "ms-2",
+        label: "Design Sign-Off",
+        percent: 30,
+        dueTrigger: "After Figma approval",
+        amount: 0,
+      },
+      {
+        id: "ms-3",
+        label: "Launch Handover",
+        percent: 30,
+        dueTrigger: "Prior to production go-live",
+        amount: 0,
+      },
+    ],
+    timeline: "5–6 weeks from deposit",
+    paymentTerms: "40% deposit, 30% on design sign-off, 30% prior to launch",
+    notes: [
+      "Valid for 30 days from the date of issue.",
+      "Includes two rounds of consolidated revisions per phase to keep launch on schedule.",
+      "Third-party domain, hosting, and paid font licenses are billed directly to Lumina Botanics.",
+    ],
+    scopeRisks: [
+      {
+        id: "risk-1",
+        severity: "high",
+        title: "Client asked for 'unlimited tweaks until launch'",
+        explanation:
+          "Uncapped revisions commonly erode 20–30% of studio margin. We added a 2-round revision cap in Terms, or you can add a dedicated buffer block.",
+        suggestedItem: {
+          name: "Dedicated Pre-Launch Polish Buffer (8 hrs)",
+          description:
+            "Pre-allocated design and copy iteration block before public launch.",
+          quantity: 8,
+          unit: "hrs",
+          unitPrice: 135,
+          unitCost: 65,
+          isOptional: true,
+        },
+        dismissed: false,
+      },
+      {
+        id: "risk-2",
+        severity: "medium",
+        title: "Domain & DNS / Hosting migration unpriced",
+        explanation:
+          "Client mentioned wanting you to handle domain & hosting setup. Add a clear fixed-fee deployment line so it doesn't turn into unbilled DevOps time.",
+        suggestedItem: {
+          name: "Domain, DNS & Production Hosting Setup",
+          description:
+            "Vercel/CMS environment setup, SSL verification, and zero-downtime DNS cutover.",
+          quantity: 1,
+          unit: "project",
+          unitPrice: 450,
+          unitCost: 150,
+          isOptional: false,
+        },
+        dismissed: false,
+      },
+    ],
+    themePack: {
+      themeName: "Botanical Editorial",
+      layoutStyle: "editorial",
+      accentHex: "#B45309",
+      surfaceHex: "#FFFFFF",
+      headerBgHex: "#FAF8F5",
+      headerInkHex: "#141413",
+      useSerifHeadings: true,
+      topicSvgs: [
+        { id: "svg-1", label: "Design craft", svg: PEN_SVG },
+        { id: "svg-2", label: "Web architecture", svg: GRID_SVG },
+      ],
+    },
+    labels: {
+      quoteHeading: "PROPOSAL & QUOTE",
+      invoiceHeading: "INVOICE",
+      preparedFor: "Prepared For",
+      preparedBy: "Prepared By",
+      issueDate: "Issue Date",
+      validUntil: "Valid Until",
+      description: "Deliverable",
+      qty: "Qty",
+      unitPrice: "Rate",
+      total: "Amount",
+      subtotal: "Subtotal",
+      discount: "Discount",
+      grandTotal: "Total Investment",
+      optionalAddOns: "Optional Add-Ons (Select to Include)",
+      paymentSchedule: "Payment Schedule",
+      termsAndNotes: "Terms & Assumptions",
+      timeline: "Timeline",
+      paymentTerms: "Payment Terms",
+    },
+  });
+
+  const millerData = recalculateQuoteMath({
+    quoteNumber: "Q-2026-0409",
+    issueDate: "2026-12-05",
+    validUntil: "2027-01-04",
+    language: "en",
+    currency: "USD",
+    sender: {
+      name: "Oakridge Interiors LLC",
+      roleOrTagline: "Licensed Residential Architecture & Build",
+      email: "estimates@oakridgebuild.com",
+      phone: "+1 (312) 555-0194",
+      address: "1140 W Fulton Market, Chicago, IL",
+      paymentInstructions:
+        "ACH Transfer to Oakridge Interiors LLC · Chase Bank · Ref Invoice #",
+    },
+    client: {
+      name: "David & Hannah Miller",
+      company: "Unit 4B Residence",
+      email: "david.miller@example.com",
+    },
+    projectTitle: "Kitchen & Bathroom Architectural Renovation",
+    executiveSummary:
+      "Turnkey kitchen and bathroom renovation covering demolition, licensed plumbing rough-in, large-format porcelain tiling, and custom matte oak millwork with quartz countertops.",
+    items: [
+      {
+        id: "m-1",
+        name: "Site Protection, Demolition & Haul-Away",
+        description:
+          "Full dust containment, removal of existing fixtures/tile, and licensed disposal.",
+        quantity: 1,
+        unit: "job",
+        unitPrice: 1950,
+        unitCost: 1100,
+        lineTotal: 1950,
+        lineCost: 1100,
+        isOptional: false,
+        isSelected: true,
+      },
+      {
+        id: "m-2",
+        name: "Licensed Plumbing Rough-In & Trim",
+        description:
+          "Supply/drain updates and installation of shower valve, vanity, and kitchen sink.",
+        quantity: 18,
+        unit: "hrs",
+        unitPrice: 135,
+        unitCost: 78,
+        lineTotal: 2430,
+        lineCost: 1404,
+        isOptional: false,
+        isSelected: true,
+      },
+      {
+        id: "m-3",
+        name: "Large-Format Porcelain Tiling",
+        description:
+          "Schluter waterproofing, leveling clips, thin-set, and 32 m² porcelain install.",
+        quantity: 32,
+        unit: "m²",
+        unitPrice: 155,
+        unitCost: 88,
+        lineTotal: 4960,
+        lineCost: 2816,
+        isOptional: false,
+        isSelected: true,
+      },
+      {
+        id: "m-4",
+        name: "Custom Matte Oak Cabinetry & Quartz Countertops",
+        description:
+          "Fabrication, delivery, soft-close hardware, and templated quartz installation.",
+        quantity: 1,
+        unit: "package",
+        unitPrice: 6400,
+        unitCost: 4100,
+        lineTotal: 6400,
+        lineCost: 4100,
+        isOptional: false,
+        isSelected: true,
+      },
+      {
+        id: "m-5",
+        name: "Radiant Underfloor Heating Upgrade",
+        description:
+          "Bathroom subfloor electric heating mat with Wi-Fi programmable thermostat.",
+        quantity: 1,
+        unit: "zone",
+        unitPrice: 1450,
+        unitCost: 760,
+        lineTotal: 1450,
+        lineCost: 760,
+        isOptional: true,
+        isSelected: true,
+      },
+    ],
+    discountPercent: 0,
+    discountAmount: 0,
+    taxRatePercent: 0,
+    taxLabel: "Tax (0%)",
+    subtotal: 0,
+    optionalAvailableTotal: 0,
+    taxAmount: 0,
+    grandTotal: 0,
+    totalInternalCost: 0,
+    grossProfit: 0,
+    profitMarginPercent: 0,
+    milestones: [
+      {
+        id: "mms-1",
+        label: "Booking & Materials Deposit",
+        percent: 30,
+        dueTrigger: "Upon approval",
+        amount: 0,
+      },
+      {
+        id: "mms-2",
+        label: "Rough-In & Tile Completion",
+        percent: 40,
+        dueTrigger: "End of Week 2",
+        amount: 0,
+      },
+      {
+        id: "mms-3",
+        label: "Final Walkthrough & Handover",
+        percent: 30,
+        dueTrigger: "Upon completion",
+        amount: 0,
+      },
+    ],
+    timeline: "4 weeks from permit clearance",
+    paymentTerms: "30% deposit, 40% mid-build, 30% on final walkthrough",
+    notes: [
+      "Municipal permit fees and HOA freight elevator deposits are billed at cost with receipts.",
+      "Work hours conform to condo association rules (Mon–Fri, 8:00 AM – 5:00 PM).",
+    ],
+    scopeRisks: [],
+    themePack: {
+      themeName: "Architectural Blueprint",
+      layoutStyle: "blueprint",
+      accentHex: "#166534",
+      surfaceHex: "#FFFFFF",
+      headerBgHex: "#F4F6F4",
+      headerInkHex: "#141413",
+      useSerifHeadings: false,
+      topicSvgs: [
+        { id: "svg-h", label: "Construction craft", svg: HAMMER_SVG },
+        { id: "svg-c", label: "Spatial blueprint", svg: COMPASS_SVG },
+      ],
+    },
+    labels: {
+      quoteHeading: "ESTIMATE & SCOPE",
+      invoiceHeading: "INVOICE",
+      preparedFor: "Prepared For",
+      preparedBy: "Contractor",
+      issueDate: "Date",
+      validUntil: "Valid Until",
+      description: "Scope Item",
+      qty: "Qty",
+      unitPrice: "Rate",
+      total: "Line Total",
+      subtotal: "Subtotal",
+      discount: "Discount",
+      grandTotal: "Contract Total",
+      optionalAddOns: "Optional Upgrades",
+      paymentSchedule: "Draw Schedule",
+      termsAndNotes: "Conditions & Notes",
+      timeline: "Estimated Duration",
+      paymentTerms: "Draw Terms",
+    },
+  });
+
+  return [
     {
-      id: "item-1",
-      name: "Brand Identity & Visual System",
-      description:
-        "Logo refinements, curated typography pairing, color palette, and comprehensive brand guidelines PDF.",
-      quantity: 1,
-      unit: "project",
-      unitPrice: 2400,
-      lineTotal: 2400,
+      id: "seed-lumina",
+      studioId: "default",
+      publicToken: "lumina-botanics-0412",
+      status: "viewed",
+      viewCount: 3,
+      lastViewedAt: seedTimestamp,
+      comments: [],
+      sourceBrief: DEMO_INTAKES[0].prompt,
+      data: luminaData,
+      createdAt: seedTimestamp,
+      updatedAt: seedTimestamp,
     },
     {
-      id: "item-2",
-      name: "UX Wireframes & High-Fidelity UI",
-      description:
-        "Interactive Figma prototypes for 5 core pages with responsive desktop and mobile layouts.",
-      quantity: 1,
-      unit: "project",
-      unitPrice: 3200,
-      lineTotal: 3200,
+      id: "seed-miller",
+      studioId: "default",
+      publicToken: "miller-residence-0409",
+      status: "approved",
+      viewCount: 5,
+      lastViewedAt: seedTimestamp,
+      comments: [],
+      signature: {
+        signerName: "David Miller",
+        signerEmail: "david.miller@example.com",
+        signatureDataUrl: "",
+        signedAt: "2026-12-06T15:42:00.000Z",
+        selectedOptionalIds: ["m-5"],
+        lockedGrandTotal: millerData.grandTotal,
+      },
+      sourceBrief: DEMO_INTAKES[1].prompt,
+      data: millerData,
+      createdAt: "2026-12-05T10:00:00.000Z",
+      updatedAt: "2026-12-06T15:42:00.000Z",
     },
-    {
-      id: "item-3",
-      name: "Frontend Development & CMS",
-      description:
-        "Production Next.js build, headless CMS integration, animations, and technical SEO setup.",
-      quantity: 40,
-      unit: "hrs",
-      unitPrice: 110,
-      lineTotal: 4400,
-    },
-    {
-      id: "item-4",
-      name: "Copywriting Polish & Launch QA",
-      description:
-        "Conversion-focused copy refinement, cross-browser QA, accessibility audit, and launch support.",
-      quantity: 1,
-      unit: "project",
-      unitPrice: 650,
-      lineTotal: 650,
-    },
-  ],
-  taxRatePercent: 8.5,
-  taxLabel: "Sales Tax (8.5%)",
-  subtotal: 10650,
-  taxAmount: 905.25,
-  grandTotal: 11555.25,
-  timeline: "4–5 weeks from deposit",
-  paymentTerms: "50% upfront deposit, 50% upon launch",
-  notes: [
-    "Quote is valid for 30 days from the issue date.",
-    "Includes two rounds of consolidated design revisions per phase.",
-    "Third-party hosting, domain, or font licenses are billed separately if required.",
-  ],
-  labels: {
-    quoteHeading: "QUOTE",
-    preparedFor: "Prepared For",
-    preparedBy: "Prepared By",
-    issueDate: "Issue Date",
-    validUntil: "Valid Until",
-    description: "Deliverable",
-    qty: "Qty",
-    unitPrice: "Unit Price",
-    total: "Total",
-    subtotal: "Subtotal",
-    grandTotal: "Grand Total",
-    termsAndNotes: "Terms & Notes",
-    timeline: "Timeline",
-    paymentTerms: "Payment Terms",
-  },
-  customDesign: {
-    themeName: "Botanical Studio",
-    css: `
-      .qc-doc {
-        width: 794px;
-        min-height: 1123px;
-        box-sizing: border-box;
-        background: #ffffff;
-        color: #0f172a;
-        padding: 48px 52px;
-        font-family: var(--font-inter), system-ui, sans-serif;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-      }
-      .qc-doc .qc-top {
-        background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
-        border: 1px solid #dbeafe;
-        border-radius: 16px;
-        padding: 32px;
-        margin-bottom: 28px;
-        position: relative;
-      }
-      .qc-doc .qc-badge-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-      .qc-doc .qc-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: #2563eb;
-        color: #ffffff;
-        font-family: var(--font-jetbrains-mono), monospace;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        padding: 6px 12px;
-        border-radius: 999px;
-      }
-      .qc-doc .qc-dates {
-        font-family: var(--font-jetbrains-mono), monospace;
-        font-size: 11px;
-        color: #475569;
-        display: flex;
-        gap: 14px;
-      }
-      .qc-doc .qc-title {
-        font-size: 28px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: #0f172a;
-        margin: 0 0 10px 0;
-        line-height: 1.18;
-      }
-      .qc-doc .qc-summary {
-        font-size: 13.5px;
-        line-height: 1.6;
-        color: #475569;
-        margin: 0;
-        max-width: 620px;
-      }
-      .qc-doc .qc-parties {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 16px;
-        margin-bottom: 28px;
-      }
-      .qc-doc .qc-card {
-        border: 1px solid #e2e8f0;
-        background: #f8fafc;
-        border-radius: 12px;
-        padding: 16px 20px;
-      }
-      .qc-doc .qc-label {
-        font-family: var(--font-jetbrains-mono), monospace;
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.14em;
-        color: #94a3b8;
-        margin: 0 0 6px 0;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .qc-doc .qc-name {
-        font-size: 14px;
-        font-weight: 600;
-        color: #0f172a;
-        margin: 0 0 2px 0;
-      }
-      .qc-doc .qc-meta {
-        font-size: 12px;
-        color: #64748b;
-        margin: 2px 0 0 0;
-      }
-      .qc-doc table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 24px;
-      }
-      .qc-doc th {
-        font-family: var(--font-jetbrains-mono), monospace;
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        color: #64748b;
-        text-align: left;
-        padding: 10px 0;
-        border-bottom: 2px solid #e2e8f0;
-      }
-      .qc-doc th.num, .qc-doc td.num {
-        text-align: right;
-      }
-      .qc-doc td {
-        padding: 14px 0;
-        border-bottom: 1px solid #f1f5f9;
-        vertical-align: top;
-      }
-      .qc-doc .qc-item-name {
-        font-size: 13.5px;
-        font-weight: 600;
-        color: #0f172a;
-      }
-      .qc-doc .qc-item-desc {
-        font-size: 12px;
-        color: #64748b;
-        margin-top: 3px;
-        line-height: 1.5;
-      }
-      .qc-doc .qc-mono {
-        font-family: var(--font-jetbrains-mono), monospace;
-        font-size: 12.5px;
-        color: #334155;
-        white-space: nowrap;
-      }
-      .qc-doc .qc-totals-wrap {
-        display: flex;
-        justify-content: flex-end;
-      }
-      .qc-doc .qc-totals {
-        width: 300px;
-        background: #eff6ff;
-        border: 1px solid #dbeafe;
-        border-radius: 14px;
-        padding: 18px 20px;
-      }
-      .qc-doc .qc-total-row {
-        display: flex;
-        justify-content: space-between;
-        font-size: 12.5px;
-        color: #475569;
-        margin-bottom: 8px;
-      }
-      .qc-doc .qc-grand-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        padding-top: 12px;
-        margin-top: 8px;
-        border-top: 1px solid #bfdbfe;
-      }
-      .qc-doc .qc-grand-label {
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: #1e3a8a;
-      }
-      .qc-doc .qc-grand-val {
-        font-family: var(--font-jetbrains-mono), monospace;
-        font-size: 22px;
-        font-weight: 700;
-        color: #2563eb;
-      }
-      .qc-doc .qc-footer {
-        margin-top: 36px;
-        padding-top: 22px;
-        border-top: 1px solid #e2e8f0;
-        display: grid;
-        grid-template-columns: 5fr 7fr;
-        gap: 24px;
-        font-size: 12px;
-      }
-      .qc-doc .qc-term-box {
-        background: #f8fafc;
-        border-radius: 10px;
-        padding: 10px 14px;
-        margin-bottom: 10px;
-      }
-      .qc-doc .qc-term-val {
-        font-weight: 600;
-        color: #0f172a;
-        margin-top: 2px;
-      }
-      .qc-doc ul.qc-notes-list {
-        margin: 0;
-        padding-left: 16px;
-        color: #475569;
-        line-height: 1.6;
-      }
-    `,
-    html: `<div class="qc-doc">
-      <div>
-        <header class="qc-top">
-          <div class="qc-badge-row">
-            <span class="qc-badge">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
-              {{QUOTE_HEADING}} · {{QUOTE_NUMBER}}
-            </span>
-            <div class="qc-dates">
-              <span>Issued: {{ISSUE_DATE}}</span>
-              <span>Valid: {{VALID_UNTIL}}</span>
-            </div>
-          </div>
-          <h1 class="qc-title">{{PROJECT_TITLE}}</h1>
-          <p class="qc-summary">{{EXECUTIVE_SUMMARY}}</p>
-        </header>
-
-        <section class="qc-parties">
-          <div class="qc-card">
-            <p class="qc-label">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-              Prepared By
-            </p>
-            <p class="qc-name">{{SENDER_NAME}}</p>
-            <p class="qc-meta">{{SENDER_TAGLINE}}</p>
-            <p class="qc-meta">{{SENDER_CONTACT}}</p>
-          </div>
-          <div class="qc-card">
-            <p class="qc-label">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-              Prepared For
-            </p>
-            <p class="qc-name">{{CLIENT_NAME}}</p>
-            <p class="qc-meta">{{CLIENT_COMPANY}}</p>
-            <p class="qc-meta">{{CLIENT_EMAIL}}</p>
-          </div>
-        </section>
-
-        {{ITEMS_TABLE}}
-
-        <div class="qc-totals-wrap">
-          <div class="qc-totals">
-            <div class="qc-total-row">
-              <span>Subtotal</span>
-              <span class="qc-mono">{{SUBTOTAL}}</span>
-            </div>
-            <div class="qc-total-row">
-              <span>{{TAX_LABEL}}</span>
-              <span class="qc-mono">{{TAX_AMOUNT}}</span>
-            </div>
-            <div class="qc-grand-row">
-              <span class="qc-grand-label">Grand Total</span>
-              <span class="qc-grand-val">{{GRAND_TOTAL}}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <footer class="qc-footer">
-        <div>
-          <div class="qc-term-box">
-            <p class="qc-label">Timeline</p>
-            <div class="qc-term-val">{{TIMELINE}}</div>
-          </div>
-          <div class="qc-term-box">
-            <p class="qc-label">Payment Terms</p>
-            <div class="qc-term-val">{{PAYMENT_TERMS}}</div>
-          </div>
-        </div>
-        <div>
-          <p class="qc-label">Terms &amp; Notes</p>
-          {{NOTES_LIST}}
-        </div>
-      </footer>
-    </div>`,
-  },
-});
+  ];
+}

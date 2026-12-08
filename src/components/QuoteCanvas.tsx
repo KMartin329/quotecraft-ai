@@ -1,20 +1,18 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { QuoteData, TemplateMode } from "@/types/quote";
-import { hydrateCustomDesign } from "@/lib/hydrate-design";
-import {
-  MinimalTemplate,
-  CorporateTemplate,
-  ModernTemplate,
-  DarkTemplate,
-} from "./QuoteTemplates";
+import { ClientSignature, QuoteData } from "@/types/quote";
+import { InteractiveQuoteDocument } from "./InteractiveQuoteDocument";
 
 interface QuoteCanvasProps {
   data: QuoteData;
-  templateMode: TemplateMode;
-  accentColor: string;
+  mode?: "quote" | "invoice";
+  interactive?: boolean;
+  onToggleOptional?: (itemId: string) => void;
+  signature?: ClientSignature;
+  invoiceNumber?: string;
+  invoiceIssuedAt?: string;
   exportRef: React.RefObject<HTMLDivElement | null>;
   isGenerating?: boolean;
 }
@@ -22,21 +20,25 @@ interface QuoteCanvasProps {
 const DOC_WIDTH = 794;
 
 const LOADING_STAGES = [
-  "Analyzing project scope & deliverables...",
-  "Calculating line totals, subtotal & tax...",
-  "Crafting bespoke layout & topic SVGs...",
+  "Reading brief & matching your Rate Card...",
+  "Auditing scope risks & missing deliverables...",
+  "Calculating margins, tax & payment milestones...",
 ];
 
 export function QuoteCanvas({
   data,
-  templateMode,
-  accentColor,
+  mode = "quote",
+  interactive = true,
+  onToggleOptional,
+  signature,
+  invoiceNumber,
+  invoiceIssuedAt,
   exportRef,
   isGenerating = false,
 }: QuoteCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const docMeasureRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.75);
+  const [scale, setScale] = useState(0.85);
   const [docHeight, setDocHeight] = useState(1123);
   const [stageIndex, setStageIndex] = useState(0);
 
@@ -80,54 +82,36 @@ export function QuoteCanvas({
     const ro = new ResizeObserver(updateHeight);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [data, templateMode, accentColor]);
+  }, [data, mode, signature]);
 
-  const hydratedCustomDesign = useMemo(() => hydrateCustomDesign(data), [data]);
-
-  const renderDocument = () => {
-    if (templateMode === "ai" && hydratedCustomDesign) {
-      return (
-        <>
-          <style dangerouslySetInnerHTML={{ __html: hydratedCustomDesign.css }} />
-          <div
-            className="w-[794px] bg-white"
-            dangerouslySetInnerHTML={{ __html: hydratedCustomDesign.html }}
-          />
-        </>
-      );
-    }
-
-    const props = { data, accentColor };
-    switch (templateMode) {
-      case "minimal":
-        return <MinimalTemplate {...props} />;
-      case "corporate":
-        return <CorporateTemplate {...props} />;
-      case "dark":
-        return <DarkTemplate {...props} />;
-      case "modern":
-      default:
-        return <ModernTemplate {...props} />;
-    }
-  };
+  const docNode = (
+    <InteractiveQuoteDocument
+      data={data}
+      mode={mode}
+      interactive={interactive}
+      onToggleOptional={onToggleOptional}
+      signature={signature}
+      invoiceNumber={invoiceNumber}
+      invoiceIssuedAt={invoiceIssuedAt}
+    />
+  );
 
   return (
     <div
       ref={containerRef}
       className="relative w-full h-full overflow-y-auto overflow-x-hidden px-6 py-8 flex flex-col items-center canvas-grid-bg"
     >
-      {/* Staged Loading Overlay */}
       {isGenerating && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed lg:absolute inset-0 z-20 bg-[#EAE7DF]/70 backdrop-blur-[2px] flex items-center justify-center p-6 no-print"
+          className="fixed lg:absolute inset-0 z-20 bg-[#EAE7DF]/75 backdrop-blur-[2px] flex items-center justify-center p-6 no-print"
         >
           <div className="bg-white border border-[#E2DFD7] shadow-xl rounded-lg px-6 py-5 max-w-xs w-full text-center space-y-3">
             <Loader2 className="h-5 w-5 text-[#141413] animate-spin mx-auto" />
             <div>
               <p className="text-sm font-semibold text-[#141413]">
-                Preparing document
+                Building quote &amp; scope audit
               </p>
               <p className="text-xs text-[#6B6860] mt-1">
                 {LOADING_STAGES[stageIndex]}
@@ -137,7 +121,6 @@ export function QuoteCanvas({
         </div>
       )}
 
-      {/* Scaled Preview Wrapper */}
       <div
         className="relative transition-[height] duration-150 ease-out"
         style={{
@@ -147,23 +130,23 @@ export function QuoteCanvas({
       >
         <div
           ref={docMeasureRef}
-          className="origin-top-left shadow-[0_20px_50px_rgba(15,23,42,0.12)] rounded-sm overflow-hidden ring-1 ring-slate-900/5"
+          className="origin-top-left shadow-[0_20px_50px_rgba(20,20,19,0.12)] rounded-sm overflow-hidden ring-1 ring-black/5"
           style={{
             width: `${DOC_WIDTH}px`,
             transform: `scale(${scale})`,
           }}
         >
-          {renderDocument()}
+          {docNode}
         </div>
       </div>
 
-      {/* Unscaled offscreen / print target for crisp 2x PNG export & A4 PDF printing */}
+      {/* Unscaled offscreen / print target */}
       <div
         aria-hidden="true"
         className="fixed -left-[9999px] top-0 pointer-events-none print-only-container"
       >
         <div ref={exportRef} className="w-[794px]">
-          {renderDocument()}
+          {docNode}
         </div>
       </div>
     </div>

@@ -1,57 +1,65 @@
 "use client";
 
-import React, { useRef, useState, useSyncExternalStore } from "react";
-import { toBlob, toPng } from "html-to-image";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toPng } from "html-to-image";
 import {
   FileSpreadsheet,
   KeyRound,
-  Pencil,
   Download,
   Printer,
   Loader2,
   Check,
-  Clock,
-  Copy,
-  FileText,
+  ExternalLink,
+  Link2,
+  Receipt,
+  LayoutDashboard,
   SlidersHorizontal,
+  BookOpen,
   Eye,
+  Wrench,
 } from "lucide-react";
-import { QuoteData, TemplateMode, formatMoney } from "@/types/quote";
-import { INITIAL_SAMPLE_QUOTE } from "@/lib/presets";
 import {
-  BusinessProfile,
-  SavedQuoteEntry,
-  deleteQuoteFromHistory,
-  loadBusinessProfile,
-  loadQuoteHistory,
-  saveBusinessProfile,
-  saveQuoteToHistory,
+  BrandProfile,
+  IntakeAttachment,
+  QuoteData,
+  QuoteRecord,
+  RateCardItem,
+  ScopeRisk,
+  recalculateQuoteMath,
+  sanitizeQuoteForClient,
+} from "@/types/quote";
+import { encodeClientQuoteSnapshot } from "@/lib/share-codec";
+import {
+  getOrCreateStudioId,
+  loadBrandProfile,
+  loadLocalQuotes,
+  loadRateCard,
+  saveBrandProfile,
+  saveLocalQuotes,
+  saveRateCard,
 } from "@/lib/storage";
-import { EditorPanel, EditorFormValues } from "@/components/EditorPanel";
+import { DEFAULT_BRAND_PROFILE, STARTER_RATE_CARD_PACKS, createInitialSeedQuotes } from "@/lib/presets";
+import { PipelineView } from "@/components/PipelineView";
+import { RateCardView } from "@/components/RateCardView";
+import { IntakeBar } from "@/components/Workbench/IntakeBar";
+import { ScopeAuditPanel } from "@/components/Workbench/ScopeAuditPanel";
+import { PricingSheet } from "@/components/Workbench/PricingSheet";
 import { QuoteCanvas } from "@/components/QuoteCanvas";
-import { InlineEditDrawer } from "@/components/InlineEditDrawer";
 import { ApiKeyModal } from "@/components/ApiKeyModal";
-import { HistoryDrawer } from "@/components/HistoryDrawer";
 
 const SESSION_KEY_STORAGE = "quotecraft_gemini_api_key";
 const KEY_CHANGE_EVENT = "quotecraft-api-key-change";
-const HISTORY_CHANGE_EVENT = "quotecraft-history-change";
-const PROFILE_CHANGE_EVENT = "quotecraft-profile-change";
 
-const EMPTY_HISTORY: SavedQuoteEntry[] = [];
-
-function subscribeEvent(eventName: string) {
-  return (callback: () => void) => {
-    window.addEventListener("storage", callback);
-    window.addEventListener(eventName, callback);
-    return () => {
-      window.removeEventListener("storage", callback);
-      window.removeEventListener(eventName, callback);
-    };
+function subscribeKey(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(KEY_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(KEY_CHANGE_EVENT, callback);
   };
 }
 
-function getApiKeySnapshot(): string {
+function getKeySnapshot(): string {
   try {
     return sessionStorage.getItem(SESSION_KEY_STORAGE) || "";
   } catch {
@@ -59,149 +67,132 @@ function getApiKeySnapshot(): string {
   }
 }
 
-let cachedHistoryRaw: string | null = null;
-let cachedHistoryParsed: SavedQuoteEntry[] = EMPTY_HISTORY;
-function getHistorySnapshot(): SavedQuoteEntry[] {
-  try {
-    const raw = localStorage.getItem("quotecraft_quote_history_v1");
-    if (raw === cachedHistoryRaw) return cachedHistoryParsed;
-    cachedHistoryRaw = raw;
-    cachedHistoryParsed = loadQuoteHistory();
-    return cachedHistoryParsed;
-  } catch {
-    return EMPTY_HISTORY;
-  }
-}
+type StudioTab = "pipeline" | "workbench" | "ratecard";
+type WorkbenchViewMode = "build" | "preview" | "invoice";
 
-let cachedProfileRaw: string | null = null;
-let cachedProfileParsed: BusinessProfile | null = null;
-function getProfileSnapshot(): BusinessProfile | null {
-  try {
-    const raw = localStorage.getItem("quotecraft_business_profile_v1");
-    if (raw === cachedProfileRaw) return cachedProfileParsed;
-    cachedProfileRaw = raw;
-    cachedProfileParsed = loadBusinessProfile();
-    return cachedProfileParsed;
-  } catch {
-    return null;
-  }
-}
+export default function QuoteCraftApp() {
+  const [activeTab, setActiveTab] = useState<StudioTab>("workbench");
+  const [workbenchMode, setWorkbenchMode] = useState<WorkbenchViewMode>("build");
 
-function buildPlainTextSummary(quote: QuoteData): string {
-  const money = (v: number) => formatMoney(v, quote.currency, quote.language);
-  const lines = [
-    `${quote.labels.quoteHeading} ${quote.quoteNumber} — ${quote.projectTitle}`,
-    `${quote.labels.preparedFor}: ${quote.client.name}${quote.client.company ? ` (${quote.client.company})` : ""}`,
-    `${quote.labels.preparedBy}: ${quote.sender.name}`,
-    "",
-    quote.executiveSummary,
-    "",
-    ...quote.items.map(
-      (item) =>
-        `• ${item.name} (${item.quantity} ${item.unit} × ${money(item.unitPrice)}) = ${money(item.lineTotal)}`
-    ),
-    "",
-    `${quote.labels.subtotal}: ${money(quote.subtotal)}`,
-    ...(quote.taxRatePercent > 0
-      ? [`${quote.taxLabel}: ${money(quote.taxAmount)}`]
-      : []),
-    `${quote.labels.grandTotal}: ${money(quote.grandTotal)}`,
-    "",
-    ...(quote.timeline ? [`${quote.labels.timeline}: ${quote.timeline}`] : []),
-    `${quote.labels.paymentTerms}: ${quote.paymentTerms}`,
-    `${quote.labels.validUntil}: ${quote.validUntil}`,
-  ];
-  return lines.join("\n");
-}
-
-export default function HomePage() {
-  const [quote, setQuote] = useState<QuoteData>(INITIAL_SAMPLE_QUOTE);
-  const [templateMode, setTemplateMode] = useState<TemplateMode>("ai");
-  const [accentColor, setAccentColor] = useState<string>(
-    INITIAL_SAMPLE_QUOTE.suggestedAccentHex
+  const [studioId, setStudioId] = useState<string>("default");
+  const [supabaseEnabled, setSupabaseEnabled] = useState<boolean>(false);
+  const [brand, setBrand] = useState<BrandProfile>(DEFAULT_BRAND_PROFILE);
+  const [rateCard, setRateCard] = useState<RateCardItem[]>(
+    STARTER_RATE_CARD_PACKS["Digital & Web Studio"]
   );
-  const [isAiPickActive, setIsAiPickActive] = useState<boolean>(true);
-  const [hasGenerated, setHasGenerated] = useState<boolean>(false);
-  const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
-
-  const savedProfile = useSyncExternalStore(
-    subscribeEvent(PROFILE_CHANGE_EVENT),
-    getProfileSnapshot,
-    () => null
+  const [quotes, setQuotes] = useState<QuoteRecord[]>(() =>
+    createInitialSeedQuotes()
   );
+  const [activeQuoteId, setActiveQuoteId] = useState<string>("seed-lumina");
 
-  const historyEntries = useSyncExternalStore(
-    subscribeEvent(HISTORY_CHANGE_EVENT),
-    getHistorySnapshot,
-    () => EMPTY_HISTORY
-  );
+  // Intake state
+  const [intakePrompt, setIntakePrompt] = useState<string>("");
+  const [intakeAttachment, setIntakeAttachment] =
+    useState<IntakeAttachment | null>(null);
+  const [useRateCard, setUseRateCard] = useState<boolean>(true);
+  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [intakeError, setIntakeError] = useState<string | null>(null);
 
-  const customApiKey = useSyncExternalStore(
-    subscribeEvent(KEY_CHANGE_EVENT),
-    getApiKeySnapshot,
-    () => ""
-  );
-
-  const [formValues, setFormValues] = useState<EditorFormValues>({
-    prompt: "",
-    senderName: "",
-    clientName: "",
-    currency: "",
-    taxRatePercent: "",
-  });
-
-  const effectiveFormValues: EditorFormValues = {
-    prompt: formValues.prompt,
-    senderName: formValues.senderName || savedProfile?.senderName || "",
-    clientName: formValues.clientName,
-    currency: formValues.currency || savedProfile?.currency || "",
-    taxRatePercent:
-      formValues.taxRatePercent || savedProfile?.taxRatePercent || "",
-  };
-
-  const [isGenerating, setIsGenerating] = useState(false);
+  // Export & sharing state
   const [isExporting, setIsExporting] = useState(false);
-  const [exportFeedback, setExportFeedback] = useState<
-    "png" | "image-copied" | "text-copied" | null
-  >(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [feedback, setFeedback] = useState<"link" | "png" | "saved" | null>(
+    null
+  );
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   const exportRef = useRef<HTMLDivElement>(null);
 
-  const flashFeedback = (type: "png" | "image-copied" | "text-copied") => {
-    setExportFeedback(type);
-    setTimeout(() => setExportFeedback(null), 2200);
+  const customApiKey = useSyncExternalStore(
+    subscribeKey,
+    getKeySnapshot,
+    () => ""
+  );
+
+  // Hydrate persisted client workspace & sync with server store on mount
+  useEffect(() => {
+    const sid = getOrCreateStudioId();
+    const localBrand = loadBrandProfile();
+    const localCard = loadRateCard();
+    const localQuotes = loadLocalQuotes();
+
+    const timer = setTimeout(() => {
+      setStudioId(sid);
+      setBrand(localBrand);
+      setRateCard(localCard);
+      setQuotes(localQuotes);
+      if (localQuotes[0]) {
+        setActiveQuoteId(localQuotes[0].id);
+        setIntakePrompt(localQuotes[0].sourceBrief || "");
+      }
+    }, 0);
+
+    // Sync any server-side status updates (e.g., client views, comments, e-signatures)
+    fetch(`/api/quotes?studioId=${encodeURIComponent(sid)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!payload) return;
+        setSupabaseEnabled(Boolean(payload.supabaseEnabled));
+        if (Array.isArray(payload.quotes) && payload.quotes.length > 0) {
+          setQuotes((prev) => {
+            const byId = new Map<string, QuoteRecord>();
+            for (const q of prev) byId.set(q.id, q);
+            for (const sq of payload.quotes as QuoteRecord[]) {
+              byId.set(sq.id, sq);
+            }
+            const merged = Array.from(byId.values()).sort((a, b) =>
+              b.updatedAt.localeCompare(a.updatedAt)
+            );
+            saveLocalQuotes(merged);
+            return merged;
+          });
+        }
+      })
+      .catch(() => {
+        // Offline / local fallback
+      });
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  const activeQuote =
+    quotes.find((q) => q.id === activeQuoteId) || quotes[0];
+
+  const flash = (kind: "link" | "png" | "saved") => {
+    setFeedback(kind);
+    setTimeout(() => setFeedback(null), 2200);
   };
 
-  const handleChangeFormValues = (next: EditorFormValues) => {
-    setFormValues(next);
-    if (savedProfile?.rememberDetails) {
-      saveBusinessProfile({
-        senderName: next.senderName,
-        currency: next.currency,
-        taxRatePercent: next.taxRatePercent,
-        rememberDetails: true,
+  const persistQuote = async (updated: QuoteRecord) => {
+    const nextList = quotes.some((q) => q.id === updated.id)
+      ? quotes.map((q) => (q.id === updated.id ? updated : q))
+      : [updated, ...quotes];
+
+    setQuotes(nextList);
+    saveLocalQuotes(nextList);
+
+    try {
+      const res = await fetch("/api/quotes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updated),
       });
-      window.dispatchEvent(new Event(PROFILE_CHANGE_EVENT));
+      if (res.ok) {
+        const json = await res.json();
+        setSupabaseEnabled(Boolean(json.supabaseEnabled));
+      }
+    } catch {
+      // Local cache already saved
     }
   };
 
-  const handleToggleRememberDetails = (remember: boolean) => {
-    if (remember) {
-      saveBusinessProfile({
-        senderName: effectiveFormValues.senderName,
-        currency: effectiveFormValues.currency,
-        taxRatePercent: effectiveFormValues.taxRatePercent,
-        rememberDetails: true,
-      });
-    } else {
-      saveBusinessProfile(null);
-    }
-    window.dispatchEvent(new Event(PROFILE_CHANGE_EVENT));
+  const updateActiveQuoteData = (nextData: QuoteData) => {
+    if (!activeQuote) return;
+    const updated: QuoteRecord = {
+      ...activeQuote,
+      data: recalculateQuoteMath(nextData),
+      updatedAt: new Date().toISOString(),
+    };
+    void persistQuote(updated);
   };
 
   const handleSaveApiKey = (key: string) => {
@@ -213,49 +204,32 @@ export default function HomePage() {
       }
       window.dispatchEvent(new Event(KEY_CHANGE_EVENT));
     } catch {
-      // Ignore sessionStorage access errors
+      // Ignore storage errors
     }
   };
 
-  const runGeneration = async (refinementInstruction?: string) => {
-    const promptToUse =
-      effectiveFormValues.prompt.trim() ||
-      (refinementInstruction ? quote.projectTitle : "");
+  const handleChangeBrand = (next: BrandProfile) => {
+    setBrand(next);
+    saveBrandProfile(next);
+  };
 
-    if (promptToUse.length < 10) {
-      setError(
-        "Please describe your project or service in at least 10 characters."
+  const handleChangeRateCard = (next: RateCardItem[]) => {
+    setRateCard(next);
+    saveRateCard(next);
+  };
+
+  const handleRunIntake = async () => {
+    if (!intakeAttachment && intakePrompt.trim().length < 10) {
+      setIntakeError(
+        "Paste at least 10 characters of project notes or attach a client PDF/image."
       );
       return;
     }
 
-    setError(null);
-    setIsGenerating(true);
+    setIntakeError(null);
+    setIsAnalyzing(true);
 
     try {
-      const payload: Record<string, unknown> = {
-        prompt: promptToUse,
-      };
-      if (effectiveFormValues.senderName.trim()) {
-        payload.senderName = effectiveFormValues.senderName.trim();
-      }
-      if (effectiveFormValues.clientName.trim()) {
-        payload.clientName = effectiveFormValues.clientName.trim();
-      }
-      if (effectiveFormValues.currency.trim()) {
-        payload.currency = effectiveFormValues.currency.trim();
-      }
-      if (effectiveFormValues.taxRatePercent.trim() !== "") {
-        const parsedTax = Number(effectiveFormValues.taxRatePercent);
-        if (!Number.isNaN(parsedTax)) {
-          payload.taxRatePercent = parsedTax;
-        }
-      }
-      if (refinementInstruction) {
-        payload.refinementInstruction = refinementInstruction;
-        payload.existingQuote = quote;
-      }
-
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
@@ -263,56 +237,294 @@ export default function HomePage() {
         headers["x-gemini-api-key"] = customApiKey;
       }
 
-      const res = await fetch("/api/generate", {
+      const res = await fetch("/api/intake", {
         method: "POST",
         headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          prompt: intakePrompt.trim(),
+          attachment: intakeAttachment || undefined,
+          rateCard: useRateCard ? rateCard : [],
+          brandProfile: brand,
+        }),
       });
 
-      const data = await res.json();
+      const json = await res.json();
       if (!res.ok) {
         if (
-          data.code === "MISSING_API_KEY" ||
-          data.code === "INVALID_API_KEY"
+          json.code === "MISSING_API_KEY" ||
+          json.code === "INVALID_API_KEY"
         ) {
           setIsKeyModalOpen(true);
         }
-        throw new Error(data.error || "Failed to generate quote.");
+        throw new Error(json.error || "Failed to analyze deal brief.");
       }
 
-      const generatedQuote: QuoteData = data.quote;
-      const nextAccent =
-        isAiPickActive && generatedQuote.suggestedAccentHex
-          ? generatedQuote.suggestedAccentHex
-          : accentColor;
+      const generatedData: QuoteData = json.quote;
+      const now = new Date().toISOString();
+      const slug = generatedData.projectTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 28);
+      const token = `${slug || "quote"}-${Math.random().toString(36).slice(2, 6)}`;
 
-      setQuote(generatedQuote);
-      setTemplateMode("ai");
-      setAccentColor(nextAccent);
-      setHasGenerated(true);
-      setMobileTab("preview");
+      const newRecord: QuoteRecord = {
+        id: `q-${Date.now()}`,
+        studioId,
+        publicToken: token,
+        status: "draft",
+        viewCount: 0,
+        comments: [],
+        sourceBrief: intakePrompt.trim(),
+        data: generatedData,
+        createdAt: now,
+        updatedAt: now,
+      };
 
-      saveQuoteToHistory({
-        prompt: promptToUse,
-        quote: generatedQuote,
-        templateMode: "ai",
-        accentColor: nextAccent,
-      });
-      window.dispatchEvent(new Event(HISTORY_CHANGE_EVENT));
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong generating the quote."
+      await persistQuote(newRecord);
+      setActiveQuoteId(newRecord.id);
+      setIntakeAttachment(null);
+      setWorkbenchMode("build");
+    } catch (err) {
+      setIntakeError(
+        err instanceof Error ? err.message : "Failed to analyze brief."
       );
     } finally {
-      setIsGenerating(false);
+      setIsAnalyzing(false);
+    }
+  };
+
+  const buildShareUrl = async (record: QuoteRecord): Promise<string> => {
+    const promoted: QuoteRecord =
+      record.status === "draft"
+        ? { ...record, status: "sent", updatedAt: new Date().toISOString() }
+        : record;
+    await persistQuote(promoted);
+
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const base = `${origin}/q/${encodeURIComponent(promoted.publicToken)}`;
+
+    if (supabaseEnabled) {
+      return base;
+    }
+    const snapshot = encodeClientQuoteSnapshot(sanitizeQuoteForClient(promoted));
+    return `${base}?d=${snapshot}`;
+  };
+
+  const handleCopyClientLink = async (record: QuoteRecord) => {
+    const url = await buildShareUrl(record);
+    try {
+      await navigator.clipboard.writeText(url);
+      flash("link");
+    } catch {
+      window.prompt("Copy client quote link:", url);
+    }
+  };
+
+  const handleOpenClientLink = async (record: QuoteRecord) => {
+    const url = await buildShareUrl(record);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleConvertToInvoice = async (record: QuoteRecord) => {
+    const invoiceNumber =
+      record.invoiceNumber ||
+      record.data.quoteNumber.replace(/^Q-/i, "INV-");
+    const updated: QuoteRecord = {
+      ...record,
+      status: "invoiced",
+      invoiceNumber,
+      invoiceIssuedAt:
+        record.invoiceIssuedAt || new Date().toISOString().slice(0, 10),
+      updatedAt: new Date().toISOString(),
+    };
+    await persistQuote(updated);
+    setActiveQuoteId(updated.id);
+    setActiveTab("workbench");
+    setWorkbenchMode("invoice");
+  };
+
+  const handleApplyRisk = (risk: ScopeRisk) => {
+    if (!activeQuote) return;
+    const nextItems = [...activeQuote.data.items];
+    const nextNotes = [...activeQuote.data.notes];
+
+    if (risk.suggestedItem) {
+      nextItems.push({
+        id: `item-risk-${Date.now()}`,
+        name: risk.suggestedItem.name,
+        description: risk.suggestedItem.description,
+        quantity: risk.suggestedItem.quantity,
+        unit: risk.suggestedItem.unit,
+        unitPrice: risk.suggestedItem.unitPrice,
+        unitCost: risk.suggestedItem.unitCost,
+        lineTotal:
+          risk.suggestedItem.quantity * risk.suggestedItem.unitPrice,
+        lineCost:
+          risk.suggestedItem.quantity * risk.suggestedItem.unitCost,
+        isOptional: risk.suggestedItem.isOptional,
+        isSelected: !risk.suggestedItem.isOptional,
+      });
+    }
+    if (risk.suggestedNote) {
+      nextNotes.push(risk.suggestedNote);
+    }
+
+    const nextRisks = activeQuote.data.scopeRisks.map((r) =>
+      r.id === risk.id ? { ...r, dismissed: true } : r
+    );
+
+    updateActiveQuoteData({
+      ...activeQuote.data,
+      items: nextItems,
+      notes: nextNotes,
+      scopeRisks: nextRisks,
+    });
+  };
+
+  const handleDismissRisk = (riskId: string) => {
+    if (!activeQuote) return;
+    updateActiveQuoteData({
+      ...activeQuote.data,
+      scopeRisks: activeQuote.data.scopeRisks.map((r) =>
+        r.id === riskId ? { ...r, dismissed: true } : r
+      ),
+    });
+  };
+
+  const handleResolveComment = (commentId: string) => {
+    if (!activeQuote) return;
+    const updated: QuoteRecord = {
+      ...activeQuote,
+      comments: activeQuote.comments.map((c) =>
+        c.id === commentId ? { ...c, resolved: true } : c
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    void persistQuote(updated);
+  };
+
+  const handleToggleOptionalPreview = (itemId: string) => {
+    if (!activeQuote) return;
+    updateActiveQuoteData({
+      ...activeQuote.data,
+      items: activeQuote.data.items.map((item) =>
+        item.id === itemId && item.isOptional
+          ? { ...item, isSelected: !item.isSelected }
+          : item
+      ),
+    });
+  };
+
+  const handleCreateNewBlank = () => {
+    const now = new Date().toISOString();
+    const suffix = String(Math.floor(1000 + Math.random() * 9000));
+    const blankData = recalculateQuoteMath({
+      ...createInitialSeedQuotes()[0].data,
+      quoteNumber: `Q-${new Date().getFullYear()}-${suffix}`,
+      issueDate: now.slice(0, 10),
+      projectTitle: "Untitled Project Proposal",
+      executiveSummary:
+        "Paste a client email, PDF brief, or voice notes above to auto-populate deliverables, Rate Card pricing, and scope risk checks.",
+      sender: {
+        name: brand.name,
+        roleOrTagline: brand.roleOrTagline,
+        email: brand.email,
+        phone: brand.phone,
+        address: brand.address,
+        logoDataUrl: brand.logoDataUrl,
+        paymentInstructions: brand.paymentInstructions,
+        paymentLinkUrl: brand.paymentLinkUrl,
+      },
+      client: { name: "New Client", company: "", email: "" },
+      currency: brand.defaultCurrency,
+      taxRatePercent: brand.defaultTaxRate,
+      items: [
+        {
+          id: `item-${Date.now()}`,
+          name: "Core Scope Deliverable",
+          description: "Describe deliverables and outcomes.",
+          quantity: 1,
+          unit: "project",
+          unitPrice: 1500,
+          unitCost: 650,
+          lineTotal: 1500,
+          lineCost: 650,
+          isOptional: false,
+          isSelected: true,
+        },
+      ],
+      scopeRisks: [],
+    });
+
+    const record: QuoteRecord = {
+      id: `q-${Date.now()}`,
+      studioId,
+      publicToken: `quote-${suffix}`,
+      status: "draft",
+      viewCount: 0,
+      comments: [],
+      data: blankData,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    void persistQuote(record);
+    setActiveQuoteId(record.id);
+    setIntakePrompt("");
+    setActiveTab("workbench");
+    setWorkbenchMode("build");
+  };
+
+  const handleDuplicateQuote = (source: QuoteRecord) => {
+    const now = new Date().toISOString();
+    const suffix = String(Math.floor(1000 + Math.random() * 9000));
+    const copy: QuoteRecord = {
+      ...source,
+      id: `q-${Date.now()}`,
+      publicToken: `quote-${suffix}`,
+      status: "draft",
+      viewCount: 0,
+      lastViewedAt: undefined,
+      signature: undefined,
+      comments: [],
+      invoiceNumber: undefined,
+      invoiceIssuedAt: undefined,
+      data: {
+        ...source.data,
+        quoteNumber: `Q-${new Date().getFullYear()}-${suffix}`,
+        issueDate: now.slice(0, 10),
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    void persistQuote(copy);
+    setActiveQuoteId(copy.id);
+    setActiveTab("workbench");
+    setWorkbenchMode("build");
+  };
+
+  const handleDeleteQuote = async (id: string) => {
+    const remaining = quotes.filter((q) => q.id !== id);
+    if (remaining.length === 0) return;
+    setQuotes(remaining);
+    saveLocalQuotes(remaining);
+    if (activeQuoteId === id) {
+      setActiveQuoteId(remaining[0].id);
+    }
+    try {
+      await fetch(`/api/quotes/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    } catch {
+      // Ignore
     }
   };
 
   const handleExportPng = async () => {
     const node = exportRef.current;
-    if (!node) return;
+    if (!node || !activeQuote) return;
 
     setIsExporting(true);
     try {
@@ -322,316 +534,294 @@ export default function HomePage() {
       const dataUrl = await toPng(node, {
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: templateMode === "dark" ? "#0F172A" : "#FFFFFF",
+        backgroundColor:
+          activeQuote.data.themePack.layoutStyle === "obsidian"
+            ? "#111315"
+            : "#FFFFFF",
       });
       const link = document.createElement("a");
-      const slug = quote.quoteNumber
+      const slug = (activeQuote.invoiceNumber || activeQuote.data.quoteNumber)
         .toLowerCase()
         .replace(/[^a-z0-9-_]+/g, "-");
-      link.download = `quotecraft-${slug || "quote"}.png`;
+      link.download = `quotecraft-${slug}.png`;
       link.href = dataUrl;
       link.click();
-
-      flashFeedback("png");
-    } catch (err) {
-      console.error("PNG export failed:", err);
-      setError("Could not export PNG. Try Print / PDF instead.");
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleCopyImage = async () => {
-    const node = exportRef.current;
-    if (!node) return;
-
-    setIsExporting(true);
-    try {
-      if (typeof document !== "undefined" && "fonts" in document) {
-        await document.fonts.ready;
-      }
-      const blob = await toBlob(node, {
-        pixelRatio: 2,
-        cacheBust: true,
-        backgroundColor: templateMode === "dark" ? "#0F172A" : "#FFFFFF",
-      });
-      if (!blob) throw new Error("Failed to render image blob.");
-
-      if (
-        typeof navigator !== "undefined" &&
-        navigator.clipboard &&
-        typeof ClipboardItem !== "undefined"
-      ) {
-        await navigator.clipboard.write([
-          new ClipboardItem({ "image/png": blob }),
-        ]);
-        flashFeedback("image-copied");
-      } else {
-        throw new Error("Clipboard image copy is not supported in this browser.");
-      }
-    } catch (err) {
-      console.error("Copy image failed:", err);
-      setError("Clipboard image copy unavailable—use Export PNG instead.");
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleCopyTextSummary = async () => {
-    try {
-      await navigator.clipboard.writeText(buildPlainTextSummary(quote));
-      flashFeedback("text-copied");
+      flash("png");
     } catch {
-      setError("Could not copy summary to clipboard.");
+      setIntakeError("Could not export PNG. Use Print / PDF instead.");
+    } finally {
+      setIsExporting(false);
     }
-  };
-
-  const handlePrintPdf = () => {
-    window.print();
-  };
-
-  const handleLoadHistoryEntry = (entry: SavedQuoteEntry) => {
-    setQuote(entry.quote);
-    setTemplateMode(entry.templateMode);
-    setAccentColor(entry.accentColor);
-    setFormValues((prev) => ({ ...prev, prompt: entry.prompt }));
-    setHasGenerated(true);
-    setMobileTab("preview");
-  };
-
-  const handleDuplicateHistoryEntry = (entry: SavedQuoteEntry) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const suffix = String(Math.floor(1000 + Math.random() * 9000));
-    const duplicated: QuoteData = {
-      ...entry.quote,
-      quoteNumber: `Q-${new Date().getFullYear()}-${suffix}`,
-      issueDate: today,
-    };
-    setQuote(duplicated);
-    setTemplateMode(entry.templateMode);
-    setAccentColor(entry.accentColor);
-    setFormValues((prev) => ({ ...prev, prompt: entry.prompt }));
-    setHasGenerated(true);
-    setIsEditOpen(true);
-  };
-
-  const handleDeleteHistoryEntry = (id: string) => {
-    deleteQuoteFromHistory(id);
-    window.dispatchEvent(new Event(HISTORY_CHANGE_EVENT));
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col bg-[#F6F5F1] text-[#141413]">
-      {/* Top Studio Toolbar */}
-      <header className="h-[52px] shrink-0 bg-white border-b border-[#E2DFD7] px-4 sm:px-5 flex items-center justify-between gap-2 no-print">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-7 w-7 rounded-md bg-[#141413] flex items-center justify-center text-[#F6F5F1] shrink-0">
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-          </div>
-          <div className="flex items-baseline gap-2.5 truncate">
+    <div className="min-h-screen flex flex-col bg-[#F6F5F1] text-[#141413]">
+      {/* Global Studio Navigation Bar */}
+      <header className="sticky top-0 z-30 h-[54px] bg-white border-b border-[#E2DFD7] px-4 sm:px-6 flex items-center justify-between gap-3 no-print">
+        <div className="flex items-center gap-5 min-w-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="h-7 w-7 rounded-md bg-[#141413] flex items-center justify-center text-[#F6F5F1]">
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            </div>
             <span className="font-serif text-[22px] leading-none tracking-tight text-[#141413]">
               QuoteCraft
             </span>
-            <span className="hidden md:inline-block text-[10px] font-mono uppercase tracking-[0.16em] text-[#8A857C]">
-              Quote Studio
-            </span>
           </div>
+
+          <nav
+            aria-label="Primary studio navigation"
+            className="flex items-center gap-1"
+          >
+            {[
+              {
+                id: "pipeline" as const,
+                label: "Pipeline",
+                icon: LayoutDashboard,
+                count: quotes.length,
+              },
+              {
+                id: "workbench" as const,
+                label: "Workbench",
+                icon: SlidersHorizontal,
+              },
+              {
+                id: "ratecard" as const,
+                label: "Rate Card & Brand",
+                icon: BookOpen,
+                count: rateCard.length,
+              },
+            ].map((nav) => {
+              const Icon = nav.icon;
+              const active = activeTab === nav.id;
+              return (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => setActiveTab(nav.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-[#141413] text-[#F6F5F1]"
+                      : "text-[#57544D] hover:bg-[#F6F5F1] hover:text-[#141413]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{nav.label}</span>
+                  {typeof nav.count === "number" && (
+                    <span
+                      className={`font-mono text-[10px] px-1.5 rounded ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : "bg-[#F1EFEA] text-[#6B6860]"
+                      }`}
+                    >
+                      {nav.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setIsHistoryOpen(true)}
-            title="Recent quotes"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
-          >
-            <Clock className="h-3.5 w-3.5 text-[#78746B]" />
-            <span className="hidden md:inline">History</span>
-            {historyEntries.length > 0 && (
-              <span className="font-mono text-[10px] bg-[#F1EFEA] text-[#57544D] px-1.5 rounded">
-                {historyEntries.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setIsKeyModalOpen(true)}
-            title="API Key"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
+            title="Gemini API Key"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1]"
           >
             <KeyRound className="h-3.5 w-3.5 text-[#78746B]" />
-            <span className="hidden xl:inline">Key</span>
+            <span className="hidden md:inline">API Key</span>
             {customApiKey && (
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-emerald-600"
-                title="Custom API key active"
-              />
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
             )}
-          </button>
-
-          <div className="hidden sm:block h-4 w-px bg-[#E2DFD7] mx-0.5" />
-
-          <button
-            type="button"
-            onClick={() => setIsEditOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
-          >
-            <Pencil className="h-3.5 w-3.5 text-[#78746B]" />
-            <span className="hidden sm:inline">Edit</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyTextSummary}
-            title="Copy plain-text summary"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] transition-colors"
-          >
-            {exportFeedback === "text-copied" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-700" />
-            ) : (
-              <FileText className="h-3.5 w-3.5 text-[#78746B]" />
-            )}
-            <span className="hidden xl:inline">
-              {exportFeedback === "text-copied" ? "Copied" : "Copy Text"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyImage}
-            disabled={isExporting}
-            title="Copy image to clipboard"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] disabled:opacity-50 transition-colors"
-          >
-            {exportFeedback === "image-copied" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-700" />
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-[#78746B]" />
-            )}
-            <span className="hidden xl:inline">
-              {exportFeedback === "image-copied" ? "Copied" : "Copy PNG"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportPng}
-            disabled={isExporting}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] disabled:opacity-50 transition-colors"
-          >
-            {isExporting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : exportFeedback === "png" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-700" />
-            ) : (
-              <Download className="h-3.5 w-3.5 text-[#78746B]" />
-            )}
-            <span className="hidden sm:inline">
-              {exportFeedback === "png" ? "Saved" : "PNG"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#141413] px-3 py-1.5 text-xs font-medium text-[#F6F5F1] hover:bg-[#2A2926] transition-colors"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print / PDF</span>
           </button>
         </div>
       </header>
 
-      {/* Mobile / Tablet Tab Switcher */}
-      <div className="lg:hidden sticky top-0 z-10 bg-white border-b border-[#E2DFD7] px-4 py-2 flex gap-2 no-print">
-        <button
-          type="button"
-          onClick={() => setMobileTab("editor")}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
-            mobileTab === "editor"
-              ? "bg-[#141413] text-[#F6F5F1]"
-              : "bg-[#F6F5F1] text-[#57544D]"
-          }`}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Brief
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab("preview")}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
-            mobileTab === "preview"
-              ? "bg-[#141413] text-[#F6F5F1]"
-              : "bg-[#F6F5F1] text-[#57544D]"
-          }`}
-        >
-          <Eye className="h-3.5 w-3.5" />
-          Document
-        </button>
-      </div>
-
-      {/* Main Split-Screen Workspace */}
-      <main className="flex-1 flex flex-col lg:flex-row min-h-0">
-        <div
-          className={`${
-            mobileTab === "editor" ? "block" : "hidden"
-          } lg:block lg:h-full`}
-        >
-          <EditorPanel
-            values={effectiveFormValues}
-            onChangeValues={handleChangeFormValues}
-            rememberDetails={Boolean(savedProfile?.rememberDetails)}
-            onToggleRememberDetails={handleToggleRememberDetails}
-            templateMode={templateMode}
-            onChangeTemplateMode={setTemplateMode}
-            customThemeName={quote.customDesign?.themeName}
-            accentColor={accentColor}
-            suggestedAccentHex={quote.suggestedAccentHex}
-            isAiPickActive={isAiPickActive}
-            onSelectAccentColor={(hex, isAi) => {
-              setAccentColor(hex);
-              setIsAiPickActive(isAi);
+      {/* Active Studio View */}
+      <div className="flex-1">
+        {activeTab === "pipeline" && (
+          <PipelineView
+            quotes={quotes}
+            onOpenQuote={(q) => {
+              setActiveQuoteId(q.id);
+              setIntakePrompt(q.sourceBrief || "");
+              setActiveTab("workbench");
+              setWorkbenchMode(q.status === "invoiced" ? "invoice" : "build");
             }}
-            onGenerate={() => runGeneration()}
-            onRefine={(instruction) => runGeneration(instruction)}
-            hasGenerated={hasGenerated}
-            isGenerating={isGenerating}
-            error={error}
+            onCreateNew={handleCreateNewBlank}
+            onCopyClientLink={handleCopyClientLink}
+            onConvertToInvoice={handleConvertToInvoice}
+            onDuplicateQuote={handleDuplicateQuote}
+            onDeleteQuote={handleDeleteQuote}
           />
-        </div>
+        )}
 
-        <section
-          aria-label="Live quote preview"
-          className={`${
-            mobileTab === "preview" ? "block" : "hidden"
-          } lg:block flex-1 min-h-[600px] lg:min-h-0 overflow-hidden`}
-        >
-          <QuoteCanvas
-            data={quote}
-            templateMode={templateMode}
-            accentColor={accentColor}
-            exportRef={exportRef}
-            isGenerating={isGenerating}
+        {activeTab === "ratecard" && (
+          <RateCardView
+            brand={brand}
+            onChangeBrand={handleChangeBrand}
+            rateCard={rateCard}
+            onChangeRateCard={handleChangeRateCard}
           />
-        </section>
-      </main>
+        )}
 
-      <InlineEditDrawer
-        isOpen={isEditOpen}
-        onClose={() => setIsEditOpen(false)}
-        quote={quote}
-        onChangeQuote={setQuote}
-      />
+        {activeTab === "workbench" && activeQuote && (
+          <div className="flex flex-col min-h-[calc(100vh-54px)]">
+            {/* Workbench Sub-Bar */}
+            <div className="bg-[#FAF9F6] border-b border-[#E2DFD7] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print">
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-md border border-[#E2DFD7] bg-white p-0.5">
+                  {[
+                    { id: "build" as const, label: "Build & Price", icon: Wrench },
+                    { id: "preview" as const, label: "Client Preview", icon: Eye },
+                    { id: "invoice" as const, label: "Invoice", icon: Receipt },
+                  ].map((m) => {
+                    const Icon = m.icon;
+                    const active = workbenchMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          if (
+                            m.id === "invoice" &&
+                            activeQuote.status !== "invoiced"
+                          ) {
+                            void handleConvertToInvoice(activeQuote);
+                          } else {
+                            setWorkbenchMode(m.id);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-[#141413] text-[#F6F5F1]"
+                            : "text-[#57544D] hover:text-[#141413]"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-      <HistoryDrawer
-        isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
-        entries={historyEntries}
-        onLoadEntry={handleLoadHistoryEntry}
-        onDuplicateEntry={handleDuplicateHistoryEntry}
-        onDeleteEntry={handleDeleteHistoryEntry}
-      />
+                <span className="hidden md:inline-block font-mono text-[11px] text-[#8A857C]">
+                  {activeQuote.data.quoteNumber} · {activeQuote.status.replace("_", " ")}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleCopyClientLink(activeQuote)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#141413] hover:bg-[#F6F5F1]"
+                >
+                  {feedback === "link" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      <span>Link Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3.5 w-3.5 text-[#C2410C]" />
+                      <span>Copy Client Link</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenClientLink(activeQuote)}
+                  title="Open live interactive client portal in new tab"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-[#78746B]" />
+                  <span className="hidden sm:inline">Test Client Link</span>
+                </button>
+
+                {workbenchMode !== "build" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleExportPng}
+                      disabled={isExporting}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3D38] hover:bg-[#F6F5F1] disabled:opacity-50"
+                    >
+                      {isExporting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : feedback === "png" ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5 text-[#78746B]" />
+                      )}
+                      <span>PNG</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#141413] px-3 py-1.5 text-xs font-medium text-[#F6F5F1] hover:bg-[#2A2926]"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Print / PDF</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Workbench Content */}
+            {workbenchMode === "build" ? (
+              <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+                <IntakeBar
+                  prompt={intakePrompt}
+                  onChangePrompt={setIntakePrompt}
+                  attachment={intakeAttachment}
+                  onChangeAttachment={setIntakeAttachment}
+                  rateCardCount={rateCard.length}
+                  useRateCard={useRateCard}
+                  onToggleUseRateCard={setUseRateCard}
+                  onSubmit={handleRunIntake}
+                  isLoading={isAnalyzing}
+                  error={intakeError}
+                />
+
+                <ScopeAuditPanel
+                  risks={activeQuote.data.scopeRisks}
+                  comments={activeQuote.comments}
+                  currency={activeQuote.data.currency}
+                  language={activeQuote.data.language}
+                  onApplyRisk={handleApplyRisk}
+                  onDismissRisk={handleDismissRisk}
+                  onResolveComment={handleResolveComment}
+                />
+
+                <PricingSheet
+                  data={activeQuote.data}
+                  rateCard={rateCard}
+                  onChange={updateActiveQuoteData}
+                />
+              </div>
+            ) : (
+              <div className="flex-1 min-h-[720px]">
+                <QuoteCanvas
+                  data={activeQuote.data}
+                  mode={workbenchMode === "invoice" ? "invoice" : "quote"}
+                  interactive={workbenchMode === "preview"}
+                  onToggleOptional={handleToggleOptionalPreview}
+                  signature={activeQuote.signature}
+                  invoiceNumber={activeQuote.invoiceNumber}
+                  invoiceIssuedAt={activeQuote.invoiceIssuedAt}
+                  exportRef={exportRef}
+                  isGenerating={isAnalyzing}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <ApiKeyModal
         key={`${customApiKey}-${isKeyModalOpen ? "open" : "closed"}`}
